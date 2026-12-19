@@ -1,0 +1,400 @@
+# Упаковка OpenCode (Rune) для ОС Аврора
+
+Каталог содержит RPM-упаковку и скрипт сборки для двух целей:
+
+- **x86_64** — эмулятор **AuroraOS-5.2.0.180**: реальный
+  `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
+  профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
+  локальный форк Rune). Форк подключается config-патчем Cargo в игнорируемом
+  `.aurora-build/`, без правки `packages/desktop/Cargo.toml` и `Cargo.lock`;
+- **armv7hl** — реальные устройства Aurora 5.1/5.2 с 32-битным userspace:
+  пока MVP-крейт `opencode/aurora` (`opencode-aurora-mvp`), cross-сборка
+  (проверено на **MVK-T2101, Aurora 5.1.6.110**).
+
+Подробный отчёт по реальному `opencode-desktop` на эмуляторе —
+[`docs/aurora-desktop.md`](../../docs/aurora-desktop.md).
+
+Состав:
+
+```
+packaging/aurora/
+  build.sh                                сборка бинарника → RPM (PSDK) → подпись → валидация → (audb)
+  README.md                               этот файл
+  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 0.1.0-1
+  rpm/ru.lifeteo.opencode.desktop         .desktop приложения
+  rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
+  .aurora-build/                          генерируется при x86_64-сборке (в git не коммитится)
+```
+
+При x86_64-сборке в игнорируемом `.aurora-build/` создаются
+`cargo-aurora-desktop.toml` (config для Cargo) и копия upstream-файла
+`packages/desktop/Cargo.lock` в `.aurora-build/Cargo.lock`.
+
+Кросс-сборка armv7hl лежит рядом с крейтом в `opencode/aurora/`:
+`Cross.toml` (монтирует корень `OpenCodeAurora` через `AURORA_REPO_ROOT` для
+path-зависимости `../../rune-aurora/crates/rune`) и `Dockerfile.armv7hl`
+(Ubuntu 22.04 + GCC 12 armhf, glibc 2.35 — не новее 2.38 на устройстве).
+
+Артефакты сборки (`bin/`, `.rpmbuild/`, `.rpmtmp/`, `.aurora-build/`,
+`aurora/target*/`) в git не коммитятся.
+
+## Требования
+
+- Rust-тулчейн `1.99.1` (`opencode/packages/desktop/rust-toolchain.toml` —
+  для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
+  для MVP-крейта) и `cargo`/`rustc`.
+- Локальный форк Rune `rune-aurora/`:
+  - для `x86_64` его 19 прямых git-зависимостей (включая `rune-kit-core` из
+    `crates/rune-kit-core` и `rune-theme-opencode` из `themes/opencode`)
+    перенаправляются на форк через `[patch."https://github.com/anomalyco/rune"]`
+    в сгенерированном config-файле;
+  - для `armv7hl` `opencode/aurora` зависит от
+    `../../rune-aurora/crates/rune` path-зависимостью.
+- Для `x86_64`: свободное место под target-каталог (~3,4 ГБ для холодной
+  сборки; при нехватке места на диске домашнего каталога задайте
+  `AURORA_DESKTOP_TARGET_DIR` на внешний каталог). Внешняя зависимость
+  `crates/terminal/build.rs` при холодном кэше скачивает Zig 0.17 и Ghostty
+  для `libghostty-vt.a` (кэш `~/.cache/seer/ghostty-vt`). Холодная сборка в
+  сессии 2026-12-19 заняла 8 мин 03 с (16 CPU, `AURORA_BUILD_JOBS=8`).
+- Для `armv7hl`: `cross` 0.2.5+ и Docker; образ
+  `opencode/aurora/Dockerfile.armv7hl` собирается автоматически. Туда
+  монтируется корень `OpenCodeAurora` (переменная `AURORA_REPO_ROOT`).
+- Platform SDK Авроры: `rpmbuild`, `rpmsign-external`, `rpm-validator`
+  (по умолчанию `$HOME/AuroraPlatformSDK/sdks/aurora_psdk`, переопределяется `PSDK_DIR`).
+  Хостовый `rpmbuild` (ALT) не используется: он пишет заголовок, несовместимый
+  с RPM 4.16 из PSDK и устройством.
+- Ключ и сертификат подписи: по умолчанию тестовые `regular` —
+  `$HOME/AuroraProject/regular_key.pem` и `regular_cert.pem`
+  (`AURORA_KEY`, `AURORA_CERT`). Они подходят для эмулятора и `rpm-validator`,
+  но на MVK-T2101 (Aurora 5.1.6.110) Key ID тестового `regular` отозван
+  (`/etc/keys/packages/revocation.conf`), поэтому для установки на него нужен
+  developer-сертификат (`~/AuroraProject/sign/lifteo-csr-cert.pem` и
+  `key.pem`, пароль зашифрованного ключа — через `KEY_PASSPHRASE`).
+  Содержимое ключей не печатается и в репозиторий не попадает.
+- Для установки/запуска: `audb` (`cargo install audb-client --version 0.4.2 --locked`),
+  выбранное устройство (`AURORA_DEVICE`, по умолчанию `emulator`, для планшета
+  `mvk` или адрес в конфиге `audb`).
+
+## Сборка
+
+```sh
+cd packaging/aurora
+./build.sh            # x86_64, эмулятор: реальный opencode-desktop (по умолчанию)
+./build.sh armv7hl    # armv7hl, устройства Aurora 5.1/5.2: ответвление MVP (cross)
+```
+
+Шаги `build.sh`:
+
+1. Проверяет `cargo`/`rustc`, инструменты PSDK и (при подписи) наличие
+   ключа/сертификата; для `armv7hl` — наличие `cross` и локального форка
+   `rune-aurora/crates/rune`.
+2. Собирает бинарник:
+   - `x86_64` — реальный `opencode-desktop` из `packages/desktop` (дефолтные
+     фичи, профиль `release-quick`, тулчейн `1.99.1`):
+     - проверяет `rune-aurora/crates/rune`, `packages/desktop/Cargo.toml` и
+       `packages/desktop/Cargo.lock`;
+     - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
+       `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
+       `[patch."https://github.com/anomalyco/rune"]` на 19 прямых
+       git-зависимостей Rune (включая `rune-kit-core` из
+       `crates/rune-kit-core`, `rune-theme-opencode` из `themes/opencode`) и
+       копирует upstream `Cargo.lock` в `.aurora-build/Cargo.lock`;
+     - из рабочей директории `packages/desktop` запускает
+       `cargo --config <config> build -p opencode-desktop --profile release-quick`
+       с `RUSTFLAGS="-C link-arg=-Wl,--export-dynamic"` (экспорт `main` для
+       `silica-qt5`/`rpm-validator`), `CARGO_TARGET_DIR=$AURORA_DESKTOP_TARGET_DIR`
+       (по умолчанию `opencode/aurora/target-desktop`) и
+       `CARGO_BUILD_JOBS=$AURORA_BUILD_JOBS` (по умолчанию 8), без
+       `--locked`; `packages/desktop/Cargo.toml` и `Cargo.lock` не меняются;
+     - артефакт — `<target>/release-quick/opencode-desktop`;
+   - `armv7hl` — MVP-крейт `opencode/aurora`:
+     `CARGO_TARGET_DIR=opencode/aurora/target-cross-armv7hl cross
+     build --release --target armv7-unknown-linux-gnueabihf`, артефакт в
+     `target-cross-armv7hl/armv7-unknown-linux-gnueabihf/release/opencode-aurora-mvp`.
+3. Копирует бинарник в `packaging/aurora/bin/<arch>/ru.lifeteo.opencode`.
+4. Проверяет ELF: `file`, `readelf -d` (`NEEDED`), `readelf --version-info`
+   (максимум `GLIBC_*` ≤ 2.38, `GLIBCXX_*` ≤ 3.4.30 — если `GLIBCXX`
+   вообще требуется), экспорт символа `main`; для `armv7hl` дополнительно
+   `ELF32`, `Machine: ARM`, `Version5 EABI`, `hard-float ABI` и интерпретатор
+   `/lib/ld-linux-armhf.so.3`.
+5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
+   `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
+   `--target "$ARCH"`:
+   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-0.1.0-1.<arch>.rpm`.
+   Для `armv7hl` хост-`strip` не понимает ARM-ELF и печатает безвредное
+   предупреждение — бинарник уже stripped профилем cargo.
+6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
+   `OPENSSL_ENGINES` из PSDK и печатает `rpmsign-external dump`.
+7. Валидирует `rpm-validator -p regular`.
+
+### Флаги и переменные окружения
+
+| Переменная | По умолчанию | Действие |
+|---|---|---|
+| `PSDK_DIR` | `$HOME/AuroraPlatformSDK/sdks/aurora_psdk` | Platform SDK с `rpmbuild`/`rpmsign-external`/`rpm-validator` |
+| `AURORA_KEY` | `$HOME/AuroraProject/regular_key.pem` | ключ подписи (PEM), не коммитить |
+| `AURORA_CERT` | `$HOME/AuroraProject/regular_cert.pem` | сертификат подписи (PEM), не коммитить |
+| `AURORA_SIGN=0` | `1` | отключить подпись |
+| `AURORA_VALIDATE=0` | `1` | отключить `rpm-validator -p regular` |
+| `AURORA_INSTALL=1` | `0` | `audb --device "$AURORA_DEVICE" package install <rpm>` |
+| `AURORA_RUN=1` | `0` | `audb --device "$AURORA_DEVICE" app stop` + `app launch ru.lifeteo.opencode` |
+| `AURORA_DEVICE` | `emulator` | устройство в конфиге `audb` (например `mvk`) |
+| `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` | target-каталог `opencode-desktop` (x86_64); относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
+| `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` для x86_64-сборки (`CARGO_BUILD_JOBS`) |
+
+Полный цикл для эмулятора:
+
+```sh
+cd packaging/aurora
+AURORA_INSTALL=1 AURORA_RUN=1 ./build.sh
+```
+
+Полный цикл для планшета MVK-T2101 (Aurora 5.1.6.110, `armv7hl`): собрать
+RPM, подписать developer-сертификатом (`AURORA_KEY`/`AURORA_CERT` или вручную
+`rpmsign-external sign` с `KEY_PASSPHRASE`) и установить/запустить:
+
+```sh
+AURORA_DEVICE=mvk AURORA_INSTALL=1 AURORA_RUN=1 ./build.sh armv7hl
+```
+
+Только проверка RPM без эмулятора:
+
+```sh
+./build.sh
+```
+
+Без подписи (локальная проверка spec/ELF):
+
+```sh
+AURORA_SIGN=0 AURORA_VALIDATE=0 ./build.sh
+```
+
+## Установка, запуск и проверка в эмуляторе
+
+```sh
+audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-0.1.0-1.x86_64.rpm
+audb --device emulator app launch ru.lifeteo.opencode
+audb --device emulator logs -n 200      # stderr/stdout приложения в journald
+# или живой хвост по root SSH: ssh -p 2223 -i ~/AuroraOS/vmshare/ssh/private_keys/sdk root@localhost 'journalctl -f'
+```
+
+На эмуляторе AuroraOS-5.2.0.180 нет `journalctl --namespace=apps` (namespace
+появился с 5.2.1) — используйте обычный журнал.
+
+Для x86_64-сборки это реальный `opencode-desktop`: окно открывается как через
+`audb app launch` (RuntimeManager/firejail), так и тапом по иконке Home-экрана.
+Локальный сервер/`opencode-cli` в пакет не входит, поэтому live-режим без CLI
+показывает экран «Сервер OpenCode не найден» (ожидаемо); sidecar в firejail
+пишет `GET /api/plugin ... Operation not supported (os error 95)`. Без
+`RUNE_CPU_FIRST` на Авроре Rune сам выбирает CPU-only (F3), в журнале нет
+`rune: no GPU`/`needs the GPU`, в картах процесса нет
+`libvulkan`/`libEGL`/`libGLES`.
+
+Для armv7hl (MVP-ответвление) ожидаемые маркеры в журнале:
+
+- `RUNE_AURORA_MVP_START version=0.1.0 window=360x640 renderer=cpu-only`;
+- `RUNE_AURORA_MVP_ENV WAYLAND_DISPLAY=...`, `XDG_RUNTIME_DIR=...`, `HOME=...`;
+- `RUNE_AURORA_MVP_TAP 1`, `RUNE_AURORA_MVP_TAP 2`, ... — по нажатию на
+  кнопку `Taps: N`.
+
+Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<release>/`;
+`rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
+(лончер/сплэш), а не только через `audb`.
+
+## Соответствие требованиям Авроры
+
+Сверено с документацией aurora-docs версии **5.2.0** (проверено 2026-12-18;
+в сессии 2026-12-19 MCP работал в начале — `get_doc_versions`, `search`,
+`get_document` для `desktop_requirements`, — но позже стал отвечать
+`Сессия не найдена или истекла`):
+
+- `doc/5.2.0/software_development/guidelines/rpm_requirements/desktop_requirements`
+  — раздел `.desktop`: `Type=Application`, `X-Nemo-Application-Type=silica-qt5`,
+  `Icon=ru.lifeteo.opencode`, `Exec=/usr/bin/ru.lifeteo.opencode`,
+  `Name`/`Name[ru]=OpenCode`, `Comment`/`Comment[ru]` («OpenCode (Rune)» /
+  «OpenCode (Rune) для ОС Аврора»), обязательная секция `[X-Application]` с
+  `OrganizationName`/`ApplicationName` (`ru.lifeteo` + `opencode` = имя
+  пакета), `[X-Aurora-Application] Orientation=Portrait`. **`Permissions=`
+  сейчас пуст.** Для MVP 2026-12-18 считалось, что сеть/файлы не нужны, но
+  реальному клиенту в live-режиме нужна сеть (возможно, файлы); перечень
+  разрешений для `.desktop` по `aurora-docs` в сессии 2026-12-19 не сверен
+  из-за истечения сессии MCP — это **блокер**, имена разрешений не
+  выдумывались.
+- `doc/5.2.0/software_development/guidelines/rpm_requirements/spec_requirements`
+  — преамбула spec: `Name`, `Version`, `Release`, `Summary`, `License`, `URL`,
+  `Group`, без `Epoch`; иконки 86/108/128/172 в `/usr/share/icons/hicolor/*/apps/`,
+  `.desktop` в `/usr/share/applications/`, бинарник в `/usr/bin/<имя пакета>`.
+  `Summary`/`Description` обновлены под реальный `opencode-desktop` (x86_64) и
+  MVP (armv7hl).
+- `doc/5.2.0/sdk/tools/rpm_validator` — профиль `regular`: запрещено прямое
+  владение `/usr/bin`, обязательны `main()` в ELF (экспортируется через
+  `--export-dynamic`), иконки нужных размеров, нет скриптов (`%pre`/`%post`/...),
+  нет `Vendor`/`Obsoletes`/`Conflicts`, `OrganizationName.ApplicationName`
+  образуют имя пакета; `[X-Application]` обязательна.
+
+Особенности упаковки:
+
+- `AutoReqProv: no` — ELF собран вне сборочного окружения Авроры; нужные
+  `libc`/`libgcc` есть в системе. `libwayland-client.so.0`/`libxkbcommon.so.0`
+  загружаются через `dlopen` и не попадают в автоматические `Requires`.
+- `/manifest.json` в пакет не кладётся: на 5.2 он не обязателен, на 5.1
+  корневой манифест отвергается валидатором. Один RPM подходит для 5.1/5.2.
+- Для бустера `silica-qt5` ELF экспортирует `main` (`RUSTFLAGS` с
+  `-Wl,--export-dynamic` в `build.sh`, `build.rs` в MVP).
+
+## Статус проверок
+
+### 2026-12-19 — реальный `opencode-desktop` на эмуляторе (Emulator)
+
+Проверено на **AuroraOS-5.2.0.180 (x86_64)**; устройство в этой сессии не
+проверялось. Подробный отчёт — [`docs/aurora-desktop.md`](../../docs/aurora-desktop.md).
+
+- Сборка `./build.sh` (x86_64): `opencode-desktop` собран из
+  `packages/desktop` (профиль `release-quick`, дефолтные фичи, тулчейн
+  `1.99.1`, `AURORA_BUILD_JOBS=8`, target в внешнем каталоге через
+  `AURORA_DESKTOP_TARGET_DIR`), холодная сборка 8 мин 03 с, target ~3,4 ГБ,
+  `packages/desktop/Cargo.toml`/`Cargo.lock` не менялись. Бинарник
+  286 018 848 байт, x86_64 ELF PIE, `GLIBC max 2.35`, `GLIBCXX` не требуется,
+  `NEEDED` — `libgcc_s.so.1`, `libm.so.6`, `libc.so.6`,
+  `ld-linux-x86-64.so.2`, `main` экспортирован.
+- RPM 4.16 из PSDK: 100 142 122 байт, sha256
+  `6245efab4ff644549fc2e0ef83d2057a94d556c098e2cfdbfc4d6cc6147a6ba8`,
+  подписан тестовым `regular`-сертификатом (`rpmsign-external dump`: `Noname
+  developer`, Group developer, Subgroup regular, Key ID `1d8521d0…`);
+  `rpm-validator -p regular` — OK (единственное замечание — пустой `rpath`).
+- Установка `audb emulator package install`:
+  `installed: true, verified: true`; установленный бинарник
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode` (symlink
+  `/usr/bin/ru.lifeteo.opencode` → `/opt/app/.../current/bin/ru.lifeteo.opencode`),
+  sha256 `7309886a283c3908db624c47a997ce77518f50b78c000e618ef817e40182aaa3`.
+- Запуск `audb --device emulator app launch ru.lifeteo.opencode` и запуск
+  тапом по иконке Home открывают окно (после первого запуска через
+  RuntimeManager, чтобы лончер обновил плитку). Процесс работает без
+  `RUNE_CPU_FIRST` в окружении (`WAYLAND_DISPLAY=../../display/wayland-0`,
+  `XDG_RUNTIME_DIR=/run/user/100000`); в `/proc/<pid>/maps` только
+  `libwayland-client.so.0.23.1`, `libxkbcommon.so.0.0.0` и системные
+  библиотеки, нет `libvulkan`/`libEGL`/`libGLES`; `VmRSS` ≈ 142 696 кБ,
+  `VmSize` ≈ 1 572 216 кБ, 16 потоков; в журнале нет `rune: no GPU` и
+  `needs the GPU` (только безвредный xkbcommon Compose и сообщения про
+  отсутствие локального `opencode` CLI/sidecar).
+- Live-режим без локального CLI показывает экран «Сервер OpenCode не найден».
+  Прямой запуск установленного бинарника из SSH без `RUNE_CPU_FIRST` с
+  `--fixture ... --scene session --launch-trace` и `RUNE_GPU_LOG=1`: без
+  ошибок/`needs the GPU`/`no GPU`, в trace только марки
+  `cpu.side`/`frame.first.cpu`, notes пусты, сцена сессии отрисовывается.
+- NeedsGpu-скан (до F2/F3): на `opencode-desktop` прогнаны все 367 сцен из
+  `--list-scenes` на эмуляторе с
+  `RUNE_CPU_FIRST=only RUNE_GPU_LOG=1 --renderer cpu --fixture ... --launch-trace`
+  (2 воркера; 197 имён без `/` и 144 стори с `/` — имена файлов
+  санитизированы; всего 367 логов, из них 221 trace-JSON). В логах 0 строк
+  `needs the GPU`, 0 `panic`, 0 `no GPU`; в trace-JSON 0 марок
+  `cpu_first.needs_gpu`/`cpu_first.degraded_paint`, notes пусты, только
+  `cpu.side`/`frame.first.cpu`.
+- Патч форка Rune F2/F3 (Compiled + Tested host; форк закоммичен локально
+  `98b49f21`, `61754083`, но не опубликован и не закреплён git-`rev` — F1
+  выполнен частично): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
+  `Waiting | Building` все `degradable` причины кроме `NativeSurface`
+  (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend` и косметика)
+  возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при
+  `Policy::Automatic` и `Pinned`; `NativeSurface` и недеградируемые
+  (`SlugText`, `OutlineGlyph`, `UnknownKind`, `Target`) по-прежнему
+  эскалируют; `Auto`/`Gpu`/`Off`/`SoftwareDeferred`/`Failed`/`HandingOver`
+  не менялись. F3 — `aurora_os_release()` парсит `/etc/os-release`
+  (`ID=auroraos`, кавычки/пробелы, комментарии игнорируются),
+  `running_on_aurora()` (`OnceLock`, только `cfg(target_os = "linux")`) и
+  `resolve_with_aurora`/`resolve_effective`: при не заданном `RUNE_CPU_FIRST`
+  и `CpuFirst::Auto` на Авроре выбирается `Only`, на обычном Linux/ином
+  режиме/заданном env — без изменений. Дополнительно `warm.rs` использует
+  `resolve_effective`, чтобы на Авроре не запускать спекулятивный
+  GPU-prewarm, `feature_warn.rs` учитывает Aurora-дефолт.
+  Проверки: `cargo test -p rune --lib window::cpu_first::tests` — 27 passed;
+  `window::dispatch_env_tests` — 7 passed, 1 ignored (child-тест прошёл);
+  `cargo check -p rune-host` — OK; `cargo clippy -p rune-host --lib` — новых
+  замечаний в затронутых файлах нет; `scripts/file-size.sh` — errors 0
+  (`cpu_first.rs` 799 строк, `cpu_first_tests.rs` 997).
+- После F2/F3 финальный RPM установлен заново (`installed: true,
+  verified: true`), запуск без `RUNE_CPU_FIRST` через `audb` и с иконки
+  открывает окно без `rune: no GPU`/`needs the GPU` (до исправления `warm.rs`
+  на эмуляторе при запуске без env было `rune: no GPU...`).
+- Ограничения/блокеры: MCP `aurora-docs` позже истёк — список `Permissions`
+  для `.desktop` не сверен, `Permissions=` пока пуст (см. выше); локальный
+  сервер/`opencode-cli` в пакет не входит, sidecar в firejail пишет
+  `GET /api/plugin ... Operation not supported (os error 95)`; геометрия/
+  масштаб окна (F4) на эмуляторе не исправлялись (окно в левом верхнем углу,
+  интерфейс компактный); реальные триггеры `Effect`/`ElementShader`/`SlugText`
+  в UI на эмуляторе не воспроизведены; Windows-only тест обновлён, но не
+  компилировался/не запускался; armv7hl-реальный `opencode-desktop` не
+  собирался (armv7hl пока MVP); устройство не проверялось.
+
+### 2026-12-18 — MVP на эмуляторе AuroraOS-5.2.0.180 (x86_64), Emulator
+
+Проверено 2026-12-18 на эмуляторе **AuroraOS-5.2.0.180 (x86_64)** — уровень
+**Emulator** (MVP-крейт `opencode/aurora`, ветка `armv7hl` его и использует):
+
+- сборка `./build.sh` прошла: бинарник 38 137 400 байт, `GLIBC max 2.35`,
+  `GLIBCXX` не требуется, `NEEDED` — только `libc`/`libm`/`libgcc_s`/`ld-linux`;
+- RPM 4.16 из PSDK собран, подписан `regular`-сертификатом
+  (`rpmsign-external dump`: `Noname developer`, `Subgroup: regular`),
+  `rpm-validator -p regular` — OK (единственное замечание: пустой `rpath`);
+- `audb --device emulator package install` → `installed: true, verified: true`;
+- `audb --device emulator app launch ru.lifeteo.opencode` → окно открылось:
+  заголовок `Rune on Aurora`, подпись `OpenCode MVP / CPU renderer`, кнопка
+  `Taps: 0`; два тапа по кнопке дали `Taps: 2` на скриншоте и
+  `RUNE_AURORA_MVP_TAP 1`, `RUNE_AURORA_MVP_TAP 2` в журнале;
+- запуск с иконки Home-экрана также открыл окно (новый PID и
+  `RUNE_AURORA_MVP_START` в журнале);
+- в карте процесса загружены только `libwayland-client.so.0` и
+  `libxkbcommon.so.0`, нет `libvulkan`/`libEGL`/`libGLES`; `VmRSS` ≈ 39 МБ —
+  рендер действительно CPU-only.
+
+### 2026-12-18 — MVP на устройстве MVK-T2101 (armv7hl), Device
+
+Проверено 2026-12-18 на реальном устройстве **MVK-T2101 (Aurora 5.1.6.110,
+android-подобный armv7hl userspace, ядро aarch64, glibc 2.38)** — уровень
+**Device**:
+
+- `./build.sh armv7hl`: cross-сборка через `Dockerfile.armv7hl` (Ubuntu 22.04,
+  GCC 12 armhf), бинарник 33 205 512 байт, ELF32 ARM EABI5 hard-float,
+  `GLIBC max 2.35`, `NEEDED` — `libgcc_s.so.1`, `libm.so.6`, `libc.so.6`,
+  `ld-linux-armhf.so.3`; RPM 15 090 691 байт, sha256
+  `52198b2093faa4dd4ffd4d79d5346da7404045e0879c215b6d94c41424dcd11e`;
+- тестовый `regular` на MVK отозван, RPM подписан developer-сертификатом
+  `lifteo.ru` (`Subgroup: regular`, Key ID `680aef80…`) и принят
+  `rpm-validator -p regular`; `audb --device mvk package install` →
+  `installed: true, verified: true`, файлы в
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/`, `/usr/bin/ru.lifeteo.opencode`;
+  sha256 установленного бинарника `8aa09184…` совпадает со сборкой;
+- запуск через `audb --device mvk app launch ru.lifeteo.opencode` (RuntimeManager,
+  firejail/Sailjail) открывает окно: внутренний PID становится topmost-окном
+  (`privateTopmostWindowProcessId`), `VmRSS` ≈ 30 МБ, в картах только
+  системные библиотеки (`libwayland-client.so.0.21.0`, `libxkbcommon`,
+  glib/gio/libstdc++ и т. п.), **нет** `libvulkan`/`libEGL`/`libGLES`;
+- прямой запуск `/usr/bin/ru.lifeteo.opencode` из SSH с захватом stderr:
+  маркеры `RUNE_AURORA_MVP_START version=0.1.0 window=360x640
+  renderer=cpu-only`, `RUNE_AURORA_MVP_ENV ...`; три тапа через
+  `/dev/input/event3` в точку (180, 366) дали `RUNE_AURORA_MVP_TAP 1/2/3`
+  (окно 360×640 с кнопкой-счётчиком действительно отрисовано и принимает
+  касания; `xkbcommon: ERROR: couldn't find a Compose file` безвредно);
+- замечание: окно 360×640 с scale 1 на экране 1200×2000 выглядит мелким —
+  отдельная задача масштаба/геометрии (F4);
+- ограничения проверки: скриншот не снимался (нет `audb-agent`/root SSH, а
+  `org.nemomobile.lipstick.saveScreenshot` требует группу `privileg`);
+  запуск тапом по иконке Home-экрана не автоматизирован (проверен запуск
+  через RuntimeManager); после проверки пакет удалён, временные файлы удалены.
+
+Подробные отчёты и ограничения — в `opencode/docs/aurora-desktop.md`
+(реальный клиент, 2026-12-19) и `opencode/docs/aurora-mvp.md` (MVP,
+2026-12-18), а также `opencode/AURORA_HISTORY.md` и
+`opencode/AURORA_FORK.md`.
+
+## Замечания ревью 2026-12-19
+
+- Исправлено: спекулятивный GPU-prewarm на Авроре (`warm.rs`), учёт
+  Aurora-дефолта в `warn_missing_cpu_boot`, независимость `dispatch_env_tests`
+  от ОС хоста, нормализация относительного `AURORA_DESKTOP_TARGET_DIR`.
+- Открыто/блокеры: `Permissions=` в `.desktop` не сверен по `aurora-docs`
+  (MCP истёк); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
+  воспроизведены; Windows-only `win32/handover_tests.rs` не
+  компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк;
+  стилистическая заметка к `trim_matches` (clippy новых замечаний не дал);
+  форк не опубликован (F1 частично).

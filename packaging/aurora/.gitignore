@@ -1,0 +1,4 @@
+bin/
+.rpmbuild/
+.rpmtmp/
+.aurora-build/

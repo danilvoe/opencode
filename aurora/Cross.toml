@@ -1,0 +1,13 @@
+# Кросс-сборка armv7hl (устройства Aurora 5.1/5.2, 32-битный userspace).
+#
+# Крейт `opencode-aurora-mvp` пользуется локальным форком Rune
+# `../../rune-aurora/crates/rune`, который лежит вне workspace `aurora/`.
+# Cross монтирует в контейнер только сам workspace, поэтому корень
+# OpenCodeAurora монтируется по тому же абсолютному пути (переменная
+# AURORA_REPO_ROOT выставляется build.sh), и относительный path-путь
+# `../../rune-aurora/...` разрешается и в контейнере.
+[target.armv7-unknown-linux-gnueabihf]
+dockerfile = "Dockerfile.armv7hl"
+
+[target.armv7-unknown-linux-gnueabihf.env]
+volumes = ["AURORA_REPO_ROOT"]

@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=ru.lifeteo.opencode
+Exec=/usr/bin/ru.lifeteo.opencode
+Name=OpenCode
+Name[ru]=OpenCode
+Comment=OpenCode (Rune) for Aurora OS
+Comment[ru]=OpenCode (Rune) для ОС Аврора
+
+[X-Application]
+Permissions=
+OrganizationName=ru.lifeteo
+ApplicationName=opencode
+
+[X-Aurora-Application]
+Orientation=Portrait

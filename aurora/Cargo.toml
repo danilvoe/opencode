@@ -1,0 +1,33 @@
+[package]
+name = "opencode-aurora-mvp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "opencode-aurora-mvp"
+path = "src/main.rs"
+test = false
+doctest = false
+
+# Отдельный workspace: аврорский крейт не входит в корневой workspace opencode.
+[workspace]
+
+[dependencies]
+# Локальный форк Rune с поддержкой ОС Аврора (wl_shell); в будущем будет
+# закреплён на ревизии форка. Минимальный набор фич для CPU-рендера без GPU
+# и без C/C++ зависимостей: cpu-boot включает full-runtime, embedded-sans
+# включает text-full (встроенный Inter).
+rune = { path = "../../rune-aurora/crates/rune", default-features = false, features = [
+    "cpu-boot",
+    "text-full",
+    "embedded-sans",
+] }
+
+[profile.release]
+opt-level = 2
+debug = false
+strip = true
+lto = false
+codegen-units = 16
