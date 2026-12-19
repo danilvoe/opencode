@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Сборка приложения OpenCode (Rune) для ОС Аврора и RPM:
 #   x86_64 — эмулятор AuroraOS-5.2.0.180: реальный opencode-desktop
-#            (packages/desktop) с локальным форком Rune через config-патч Cargo;
+#            (packages/desktop) с форком Rune https://github.com/danilvoe/rune.git
+#            (ветка aurora, ревизия ce0e208a5208ce1375e5fcc551b8bf42ffc414cd) через config-патч Cargo;
 #   armv7hl — устройства Aurora 5.1/5.2 (MVK-T2101 и др., 32-битный userspace):
 #            пока MVP-крейт opencode/aurora (cross build).
 #
@@ -29,6 +30,9 @@
 #   AURORA_DESKTOP_TARGET_DIR  target-каталог opencode-desktop для x86_64
 #                   (по умолчанию opencode/aurora/target-desktop)
 #   AURORA_BUILD_JOBS  число параллельных задач cargo (по умолчанию 8)
+#   AURORA_RUNE_FORK_URL  URL форка Rune (по умолчанию https://github.com/danilvoe/rune.git)
+#   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
+#                   (по умолчанию ce0e208a5208ce1375e5fcc551b8bf42ffc414cd)
 #
 # Содержимое ключей и сертификатов не печатается.
 
@@ -39,10 +43,11 @@ export LC_ALL=C
 
 ROOT="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 OPENCODE_ROOT="$(cd "$ROOT/../.." && pwd)"
-REPO_ROOT="$(cd "$OPENCODE_ROOT/.." && pwd)"
 APP_DIR="$OPENCODE_ROOT/aurora"
 DESKTOP_DIR="$OPENCODE_ROOT/packages/desktop"
-RUNE_FORK="$REPO_ROOT/rune-aurora"
+RUNE_FORK_URL="${AURORA_RUNE_FORK_URL:-https://github.com/danilvoe/rune.git}"
+RUNE_FORK_BRANCH="aurora"
+RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-ce0e208a5208ce1375e5fcc551b8bf42ffc414cd}"
 AURORA_BUILD_DIR="$ROOT/.aurora-build"
 DESKTOP_TARGET_DIR="${AURORA_DESKTOP_TARGET_DIR:-$APP_DIR/target-desktop}"
 BUILD_JOBS="${AURORA_BUILD_JOBS:-8}"
@@ -102,52 +107,47 @@ fi
 echo "==> cargo: $(cargo --version), $(rustc --version)"
 if [ "$ARCH" = "armv7hl" ]; then
     echo "==> cross: $(cross --version 2>/dev/null | head -n1 || true)"
-    echo "==> сборка opencode/aurora ($RUST_TARGET, cross, Rune CPU-only)"
-    # opencode/aurora зависит от ../../rune-aurora/crates/rune (локальный форк
-    # Rune вне workspace): Cross.toml монтирует корень OpenCodeAurora по тому же
-    # пути, чтобы относительный path-путь работал в контейнере.
-    AURORA_REPO_ROOT="$(cd "$APP_DIR/../.." && pwd)"
-    [ -d "$AURORA_REPO_ROOT/rune-aurora/crates/rune" ] || die "не найден локальный форк Rune: $AURORA_REPO_ROOT/rune-aurora/crates/rune"
-    export AURORA_REPO_ROOT
+    echo "==> сборка opencode/aurora ($RUST_TARGET, cross, Rune CPU-only, форк $RUNE_FORK_BRANCH@$RUNE_FORK_REV)"
+    # opencode/aurora зависит от форка Rune по git-зависимости (ветка/ревизия
+    # закреплены в Cargo.toml); локальный path-каталог не нужен.
     (cd "$APP_DIR" && CARGO_TARGET_DIR="$TARGET_DIR" cross build --release --target "$RUST_TARGET")
 else
-    echo "==> сборка opencode-desktop ($RUST_TARGET, нативно, Rune CPU-only через локальный форк)"
-    [ -d "$RUNE_FORK/crates/rune" ] || die "не найден локальный форк Rune: $RUNE_FORK/crates/rune"
+    echo "==> сборка opencode-desktop ($RUST_TARGET, нативно, Rune CPU-only, форк $RUNE_FORK_BRANCH@$RUNE_FORK_REV)"
     [ -f "$DESKTOP_DIR/Cargo.toml" ] || die "не найден workspace opencode-desktop: $DESKTOP_DIR/Cargo.toml"
     [ -f "$DESKTOP_DIR/Cargo.lock" ] || die "не найден lock-файл opencode-desktop: $DESKTOP_DIR/Cargo.lock"
     mkdir -p "$AURORA_BUILD_DIR"
     # Конфиг-патч Cargo не меняет packages/desktop/Cargo.toml и Cargo.lock:
-    # 19 прямых git-зависимостей Rune перенаправляются на локальный форк, а
-    # lock-файл копируется из апстрима в отдельный путь (resolver.lockfile-path),
-    # чтобы сохранить версии остальных зависимостей.
+    # 19 прямых git-зависимостей Rune перенаправляются на форк
+    # $RUNE_FORK_URL (ветка $RUNE_FORK_BRANCH, закреплённая ревизия $RUNE_FORK_REV),
+    # а lock-файл копируется из апстрима в отдельный путь
+    # (resolver.lockfile-path), чтобы сохранить версии остальных зависимостей.
     CONFIG="$AURORA_BUILD_DIR/cargo-aurora-desktop.toml"
     : > "$CONFIG"
     printf '[resolver]\nlockfile-path = "%s/Cargo.lock"\n\n' "$AURORA_BUILD_DIR" >> "$CONFIG"
     printf '[patch."https://github.com/anomalyco/rune"]\n' >> "$CONFIG"
     add_rune_patch() {
-        local name="$1" rel="$2" path="$RUNE_FORK/$2"
-        [ -f "$path/Cargo.toml" ] || die "в форке Rune нет крейта $name: $path/Cargo.toml"
-        printf '%s = { path = "%s" }\n' "$name" "$path" >> "$CONFIG"
+        local name="$1"
+        printf '%s = { git = "%s", rev = "%s" }\n' "$name" "$RUNE_FORK_URL" "$RUNE_FORK_REV" >> "$CONFIG"
     }
-    add_rune_patch rune crates/rune
-    add_rune_patch rune-codecs crates/rune-codecs
-    add_rune_patch rune-core crates/rune-core
-    add_rune_patch rune-deflate crates/rune-deflate
-    add_rune_patch rune-jpeg crates/rune-jpeg
-    add_rune_patch rune-json crates/rune-json
-    add_rune_patch rune-markdown crates/rune-markdown
-    add_rune_patch rune-text crates/rune-text
-    add_rune_patch rune-kit-core crates/rune-kit-core
-    add_rune_patch rune-theme-opencode themes/opencode
-    add_rune_patch rune-i18n crates/rune-i18n
-    add_rune_patch procwatch crates/procwatch
-    add_rune_patch rune-knobs crates/rune-knobs
-    add_rune_patch rune-mac crates/rune-mac
-    add_rune_patch rune-notify crates/rune-notify
-    add_rune_patch rune-perf-monitor crates/rune-perf-monitor
-    add_rune_patch rune-register crates/rune-register
-    add_rune_patch rune-psychoscript crates/rune-psychoscript
-    add_rune_patch rune-update crates/rune-update
+    add_rune_patch rune
+    add_rune_patch rune-codecs
+    add_rune_patch rune-core
+    add_rune_patch rune-deflate
+    add_rune_patch rune-jpeg
+    add_rune_patch rune-json
+    add_rune_patch rune-markdown
+    add_rune_patch rune-text
+    add_rune_patch rune-kit-core
+    add_rune_patch rune-theme-opencode
+    add_rune_patch rune-i18n
+    add_rune_patch procwatch
+    add_rune_patch rune-knobs
+    add_rune_patch rune-mac
+    add_rune_patch rune-notify
+    add_rune_patch rune-perf-monitor
+    add_rune_patch rune-register
+    add_rune_patch rune-psychoscript
+    add_rune_patch rune-update
     cp "$DESKTOP_DIR/Cargo.lock" "$AURORA_BUILD_DIR/Cargo.lock"
     # --export-dynamic нужен для экспорта main (silica-qt5 booster и rpm-validator).
     (cd "$DESKTOP_DIR" && \

@@ -15,11 +15,11 @@ doctest = false
 [workspace]
 
 [dependencies]
-# Локальный форк Rune с поддержкой ОС Аврора (wl_shell); в будущем будет
-# закреплён на ревизии форка. Минимальный набор фич для CPU-рендера без GPU
-# и без C/C++ зависимостей: cpu-boot включает full-runtime, embedded-sans
-# включает text-full (встроенный Inter).
-rune = { path = "../../rune-aurora/crates/rune", default-features = false, features = [
+# Форк Rune для ОС Аврора: https://github.com/danilvoe/rune.git, ветка `aurora`,
+# закреплённая ревизия ce0e208a5208ce1375e5fcc551b8bf42ffc414cd.
+# Минимальный набор фич для CPU-рендера без GPU и без C/C++ зависимостей:
+# cpu-boot включает full-runtime, embedded-sans включает text-full (встроенный Inter).
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd", default-features = false, features = [
     "cpu-boot",
     "text-full",
     "embedded-sans",

@@ -38,7 +38,7 @@ AuroraOS-5.2.0.180 (x86_64) — см. [`aurora-desktop.md`](aurora-desktop.md) �
 `wl_shell` v1 и на практике (см. референсы PhotoCraft/yamusic)
 `qt_surface_extension`.
 
-**Решение (аддитивный патч в локальном форке `rune-aurora/`):**
+**Решение (аддитивный патч в форке [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`):**
 
 - генератор перегенерировал `proto/shell.rs` с `wl_shell*` и новый
   `proto/qt.rs` с `qt_surface_extension`/`qt_extended_surface` (итого 31
@@ -96,7 +96,7 @@ Vulkan API появился (см. `doc/5.2.0/software_development/guides/vulkan
 `opencode/aurora/Cargo.toml`:
 
 ```toml
-rune = { path = "../../rune-aurora/crates/rune", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd", default-features = false, features = [
     "cpu-boot", "text-full", "embedded-sans",
 ] }
 ```
@@ -148,8 +148,9 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
 - добавлены `opencode/aurora/Cross.toml` и `Dockerfile.armv7hl` (Ubuntu 22.04,
   GCC 12 armhf, glibc 2.35): штатный образ cross 0.2.5 на Ubuntu 16.04
   (glibc 2.23) не линкует Rune из-за отсутствия `gettid`/`memfd_create`;
-  `AURORA_REPO_ROOT` монтирует корень `OpenCodeAurora` для path-зависимости
-  `../../rune-aurora/crates/rune`;
+  на 2026-12-18 `AURORA_REPO_ROOT` монтировал корень `OpenCodeAurora` для
+  path-зависимости `../../rune-aurora/crates/rune` (с 2026-12-19 — git-зависимость
+  форка, mount убран);
 - `build.sh armv7hl` собрал бинарник 33 205 512 байт: ELF 32-bit ARM EABI5
   hard-float, интерпретатор `/lib/ld-linux-armhf.so.3`, `GLIBC max 2.35`,
   `GLIBCXX` не требуется, `NEEDED` — `libgcc_s.so.1`, `libm.so.6`,
@@ -206,16 +207,15 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
 - `wl_shell` не поддерживает xdg-popup/transient/меню, minimize, wm-state;
   `qt_surface_extension` generic properties (статусбар) и ориентация не
   отправляются.
-- Патч Rune живёт в локальном форке `rune-aurora/` (ветка `aurora/mvp` от
-  `e0f37acc7267`); 2026-12-19 изменения (wl_shell, F2/F3) закоммичены локально
-  (`98b49f21`, `61754083`), но форк не опубликован и не закреплён git-`rev`
-  (F1 выполнен частично).
+- Патч Rune живёт в форке [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
+  ветка `aurora` (от `e0f37acc7267`), закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`
+  (F1 выполнен); локальный клон — `rune-aurora/`.
 - armv7hl (MVK-T2101, Aurora 5.1.6) проверен на уровне Device (см. выше);
   aarch64 (TrustPhone T1, Aurora 5.2.2) ещё не проверялся; окно 360×640 на
   экране 1200×2000 требует настройки масштаба/геометрии (F4).
-- На 2026-12-19 MCP `aurora-docs` в начале сессии работал, затем истёк
-  (`Сессия не найдена или истекла`); список `Permissions` для `.desktop`
-  реального клиента не сверен — блокер (см. `aurora-desktop.md`).
+- На 2026-12-19 MCP `aurora-docs` работал с перерывами; для `.desktop`
+  реального клиента сверено и добавлено `Permissions=Internet` (сеть); доступ
+  к пользовательским файлам/`UserDirs` — отдельная задача (см. `aurora-desktop.md`).
 
 ## Источники
 

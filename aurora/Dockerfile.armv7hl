@@ -7,6 +7,7 @@
 # (glibc 2.23), где нет gettid/memfd_create, поэтому нужен свой образ.
 # Воспроизводимость образа — на уровне мажорных версий (Ubuntu 22.04, GCC 12,
 # glibc 2.35); версии пакетов apt не закреплены по дайджесту.
+# git нужен Cargo для загрузки форка Rune по git-зависимости.
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -30,6 +31,7 @@ RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list && \
         libc6-dev-armhf-cross \
         libstdc++-12-dev-armhf-cross \
         pkg-config \
+        git \
         ca-certificates && \
     update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 200 && \
     update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 200 && \

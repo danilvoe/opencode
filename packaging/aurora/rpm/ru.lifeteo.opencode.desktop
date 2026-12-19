@@ -9,7 +9,7 @@ Comment=OpenCode (Rune) for Aurora OS
 Comment[ru]=OpenCode (Rune) для ОС Аврора
 
 [X-Application]
-Permissions=
+Permissions=Internet
 OrganizationName=ru.lifeteo
 ApplicationName=opencode
 

@@ -19,29 +19,29 @@ armv7hl).
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune. | появилось — спайк MVP |
-| `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35), монтирование корня `OpenCodeAurora` через `AURORA_REPO_ROOT` для path-зависимости на форк Rune. | появилось — спайк MVP |
-| `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1 (Summary/Description обновлены), `.desktop` обновлён (`Name`/`Name[ru]=OpenCode`, `Comment`/`Comment[ru]`, `Exec=/usr/bin/ru.lifeteo.opencode`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop`, Emulator) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`). | появилось — спайк MVP (обновлено 2026-12-19) |
+| `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. | появилось — спайк MVP (обновлено 2026-12-19) |
+| `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1 (Summary/Description обновлены), `.desktop` обновлён (`Name`/`Name[ru]=OpenCode`, `Comment`/`Comment[ru]`, `Exec=/usr/bin/ru.lifeteo.opencode`, `Permissions=Internet`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop`, Emulator) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
 | `docs/aurora-desktop.md` | Технический отчёт по сборке/запуску реального `opencode-desktop` на эмуляторе, NeedsGpu-скану, патчу F2/F3 и ограничениям. | появилось — 2026-12-19 |
 | `AURORA_PLAN.md`, `AURORA_HISTORY.md`, `AURORA_FORK.md` | План, журнал и этот реестр отличий. | появилось (обновлено 2026-12-19) |
 
-`aurora/Cargo.toml` пока ссылается на локальный форк Rune относительным
-path-путём `../../rune-aurora/crates/rune` (см. §2). Это временно для спайка;
-при переносе в постоянный порт — закрепить ревизию форка (или `[patch]`
-только для аврорской сборки) и не менять пины/манифесты `packages/desktop`
-без необходимости.
+`aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
+форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
+закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`); пины/манифесты `packages/desktop` не меняются
+(F1 выполнен).
 
-## 2. Форк Rune (`rune-aurora/`)
+## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
 
-- Расположение: `rune-aurora/` рядом с `opencode/` (вне git-репозитория
+- Расположение: `rune-aurora/` рядом с `opencode/` — локальный клон форка
+  [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (вне git-репозитория
   `opencode`), чтобы не коммитить кодовую базу Rune в форк opencode.
 - База: `anomalyco/rune` ревизия `e0f37acc7267c784780ba8839719d49ec5fa2c67`
   (совпадает с пином `anomalyco/rune` в `packages/desktop/Cargo.toml`).
-- Локальная ветка: `aurora/mvp`; правки закоммичены локально 2026-12-19:
-  `98b49f21` (wl_shell), `61754083` (F2/F3), `62276728` (AURORA_PLAN). Форк
-  не опубликован (пуш в `anomalyco/rune` не делался), path/config-патч не
-  заменён на git-`rev` — F1 выполнен частично.
+- Рабочая ветка: **`aurora`** (запушена в форк 2026-12-19, `origin` =
+  `https://github.com/danilvoe/rune.git`). Коммиты: `98b49f21` (wl_shell), `61754083` (F2/F3),
+  `62276728`/`032693b8`/`ce0e208a` (документация); закреплённая ревизия —
+  `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
   [`../rune-aurora/AURORA_PLAN.md`](../rune-aurora/AURORA_PLAN.md).
 
@@ -60,13 +60,13 @@ path-путём `../../rune-aurora/crates/rune` (см. §2). Это времен
 | `crates/rune-window/src/platform/wayland.rs`, `.../frame_callback_tests.rs` | `wayland_toplevel()` теперь `Option<XdgToplevel>`; тесты обновлены только под `Option`-поля и счётчики интерфейсов (93/38→97/40 в `rune-wayland/src/tests.rs`), ожидания xdg-тестов не менялись. | появилось — спайк |
 | `changelog/unreleased/2026-12-18-wl-shell-fallback.md` | Запись changelog по правилам `rune-aurora/AGENTS.md` (пригодится при коммите в форк). | появилось — спайк |
 | `crates/rune-wayland/Cargo.toml` | Только комментарии со счётчиками протоколов/интерфейсов (31/97, 8 core/40, 23 extended/57). | появилось — спайк |
-| `crates/rune-host/src/window/cpu_first.rs` | F2: в `needs_gpu_policy`, ветка `Waiting \| Building`, для `CpuFirst::Only` все `degradable` причины кроме `NativeSurface` (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend`, косметика) возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при `Policy::Automatic` и `Pinned`; `NativeSurface` и недеградируемые (`SlugText`, `OutlineGlyph`, `UnknownKind`, `Target`) эскалируют; `Auto`/`Gpu`/`Off`/`SoftwareDeferred`/`Failed`/`HandingOver` не менялись. F3: `aurora_os_release()` (парсер `/etc/os-release`, `ID=auroraos`, кавычки/пробелы, комментарии), `running_on_aurora()` (`OnceLock`, только `cfg(target_os = "linux")`), `resolve_with_aurora`/`resolve_effective`: при незаданном `RUNE_CPU_FIRST` и `CpuFirst::Auto` на Авроре → `Only`, иначе без изменений; `effective()` использует это. | появилось — закоммичено локально `61754083` (Compiled + Tested host) |
-| `crates/rune-host/src/render/warm.rs` | F3 (по ревью, закоммичено `61754083`): `start_for` использует `resolve_effective`, чтобы на Авроре `Auto` + пустой env не запускал спекулятивный GPU-prewarm (на эмуляторе до исправления было `rune: no GPU...` при запуске без env, после — исчезло). | появилось — спайк 2026-12-19 |
-| `crates/rune-host/src/window/cpu_first/feature_warn.rs` | F3 (закоммичено `61754083`): учитывает Aurora-дефолт для `warn_missing_cpu_boot`. | появилось — спайк 2026-12-19 |
-| `crates/rune/src/window/cpu_first_tests.rs` | Обновлены/добавлены тесты под F2/F3 (27 passed в `window::cpu_first::tests`). | появилось — закоммичено `61754083` |
-| `crates/rune/src/window/dispatch_env_tests.rs` | Сделан независимым от ОС хоста (7 passed, 1 ignored; child-тест `effective_env_child` прошёл). | появилось — закоммичено `61754083` |
-| `crates/rune/src/window/win32/handover_tests.rs` | Обновлён под F2; Windows-only, не компилировался/не запускался, проверен rustfmt-парсингом. | появилось — закоммичено `61754083` |
-| `changelog/unreleased/2026-12-19-aurora-cpu-only.md` | Changelog изменений F2/F3. | появилось — закоммичено `61754083` |
+| `crates/rune-host/src/window/cpu_first.rs` | F2: в `needs_gpu_policy`, ветка `Waiting \| Building`, для `CpuFirst::Only` все `degradable` причины кроме `NativeSurface` (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend`, косметика) возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при `Policy::Automatic` и `Pinned`; `NativeSurface` и недеградируемые (`SlugText`, `OutlineGlyph`, `UnknownKind`, `Target`) эскалируют; `Auto`/`Gpu`/`Off`/`SoftwareDeferred`/`Failed`/`HandingOver` не менялись. F3: `aurora_os_release()` (парсер `/etc/os-release`, `ID=auroraos`, кавычки/пробелы, комментарии), `running_on_aurora()` (`OnceLock`, только `cfg(target_os = "linux")`), `resolve_with_aurora`/`resolve_effective`: при незаданном `RUNE_CPU_FIRST` и `CpuFirst::Auto` на Авроре → `Only`, иначе без изменений; `effective()` использует это. | появилось — в форке (ветка `aurora`, `61754083`) |
+| `crates/rune-host/src/render/warm.rs` | F3 (по ревью, в форке `61754083`): `start_for` использует `resolve_effective`, чтобы на Авроре `Auto` + пустой env не запускал спекулятивный GPU-prewarm (на эмуляторе до исправления было `rune: no GPU...` при запуске без env, после — исчезло). | появилось — спайк 2026-12-19 |
+| `crates/rune-host/src/window/cpu_first/feature_warn.rs` | F3 (в форке `61754083`): учитывает Aurora-дефолт для `warn_missing_cpu_boot`. | появилось — спайк 2026-12-19 |
+| `crates/rune/src/window/cpu_first_tests.rs` | Обновлены/добавлены тесты под F2/F3 (27 passed в `window::cpu_first::tests`). | появилось — в форке (ветка `aurora`, `61754083`) |
+| `crates/rune/src/window/dispatch_env_tests.rs` | Сделан независимым от ОС хоста (7 passed, 1 ignored; child-тест `effective_env_child` прошёл). | появилось — в форке (ветка `aurora`, `61754083`) |
+| `crates/rune/src/window/win32/handover_tests.rs` | Обновлён под F2; Windows-only, не компилировался/не запускался, проверен rustfmt-парсингом. | появилось — в форке (ветка `aurora`, `61754083`) |
+| `changelog/unreleased/2026-12-19-aurora-cpu-only.md` | Changelog изменений F2/F3. | появилось — в форке (ветка `aurora`, `61754083`) |
 
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
@@ -114,15 +114,16 @@ path-путём `../../rune-aurora/crates/rune` (см. §2). Это времен
   (RuntimeManager/firejail) и тапом по иконке Home; без `RUNE_CPU_FIRST` в
   окружении окно открывается, в картах только `libwayland-client.so.0.23.1`,
   `libxkbcommon.so.0.0.0` и системные библиотеки (нет
-  `libvulkan`/`libEGL`/`libGLES`), `VmRSS` ≈ 142 696 кБ, `VmSize` ≈ 1 572 216 кБ,
-  16 потоков; в journal нет `rune: no GPU`/`needs the GPU`. Подробности —
+  `libvulkan`/`libEGL`/`libGLES`), `VmRSS` ≈ 143 580 кБ, `VmSize` ≈ 1 576 384 кБ,
+  17 потоков; в journal нет `rune: no GPU`/`needs the GPU`; после добавления
+  `Permissions=Internet` первый запуск показал диалог разрешений («Интернет»,
+  «Уведомления»), после «Разрешить» окно открылось. Подробности —
   `docs/aurora-desktop.md`, `AURORA_HISTORY.md`.
 - NeedsGpu-скан 367 сцен до F2/F3: 0 `needs the GPU`/`panic`/`no GPU`, 0
   марок `cpu_first.needs_gpu`/`cpu_first.degraded_paint`.
-- MCP `aurora-docs` в начале сессии работал (`get_doc_versions`, `search`,
-  `get_document` для `desktop_requirements`), затем истёк (`Сессия не найдена
-  или истекла`): список `Permissions` для `.desktop` не сверен — блокер для
-  `opencode`-части, не для форка.
+- MCP `aurora-docs` в начале сессии работал, затем истёк и позже восстановился;
+  для `.desktop` сверено и добавлено `Permissions=Internet` (доступ к
+  файлам/`UserDirs` — отдельная задача).
 
 Замечания ревью 2026-12-19 (зафиксированы):
 
@@ -134,8 +135,8 @@ path-путём `../../rune-aurora/crates/rune` (см. §2). Это времен
   запускался; `cpu_first_tests.rs` — 997/1000 строк (следующие тесты выносить
   в отдельный файл); стилистическая заметка к `trim_matches` (clippy новых
   замечаний не дал); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI
-  не воспроизводились; `Permissions=` для `.desktop` не сверен (MCP
-  `aurora-docs` истёк) — блокер opencode-части.
+  не воспроизводились; `Permissions=Internet` добавлен и сверен с
+  `aurora-docs` 5.2.0 (доступ к файлам/`UserDirs` — отдельная задача).
 
 Ограничения спайка (не входит в этот патч):
 
@@ -157,9 +158,11 @@ path-путём `../../rune-aurora/crates/rune` (см. §2). Это времен
   недеградируемые `SlugText`/`OutlineGlyph`) в `CpuFirst::Only` переводятся в
   `PaintDegraded + StayOnCpu` (F2), но реальные триггеры
   `Effect`/`ElementShader`/`SlugText` в UI на эмуляторе не воспроизводились;
-- форк закоммичен локально (`98b49f21`, `61754083`), но не опубликован и
-  path/config-патч не заменён на git-`rev` — F1 частично; Windows-only
+- форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
+  `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен); Windows-only
   `handover_tests.rs` не компилировался/не запускался;
-- на 2026-12-19 MCP `aurora-docs` истёк: `Permissions` для `.desktop`
-  реального `opencode-desktop` не сверены (блокер opencode-части); устройство
-  в этой сессии не проверялось, armv7hl-реальный desktop не собирался.
+- на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для
+  `.desktop` сверено разрешение `Internet` (сеть; `Permissions=Internet`),
+  доступ к пользовательским файлам/каталогам проектов — отдельная задача;
+  устройство в этой сессии не проверялось, armv7hl-реальный desktop не
+  собирался.

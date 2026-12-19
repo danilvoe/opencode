@@ -48,9 +48,10 @@
 
 ### Реализовано
 
-1. Локальный форк Rune `rune-aurora/` (вне git `opencode`), ветка
-   `aurora/mvp` от `e0f37acc7267` (на 2026-12-18 правки не закоммичены — спайк;
-   позже закоммичено 2026-12-19, см. запись M1):
+1. Форк Rune `https://github.com/danilvoe/rune.git` (локальный клон `rune-aurora/`),
+   ветка `aurora` от `e0f37acc7267` (на 2026-12-18 правки не закоммичены —
+   спайк; позже закоммичено и запушено 2026-12-19 в ветку `aurora`, см.
+   запись M1):
    - генератор протоколов: `wl_shell`/`wl_shell_surface` в core,
      `qt_surface_extension`/`qt_extended_surface` в extended (`qt.rs`);
    - `rune-window`: опциональный bind `wl_shell` и `qt_surface_extension`;
@@ -69,8 +70,9 @@
      `cargo test -p rune-window --lib --features wayland,wayland-dlopen` — 112 passed.
 2. Аврорский слой в `opencode/`:
    - `aurora/` — отдельный Cargo-крейт `opencode-aurora-mvp` (свой
-     `[workspace]`), зависимость на локальный форк
-     `../../rune-aurora/crates/rune`, фичи `cpu-boot,text-full,embedded-sans`;
+     `[workspace]`), зависимость на форк `danilvoe/rune` (ветка `aurora`,
+     закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`), фичи
+     `cpu-boot,text-full,embedded-sans`;
      `App::new(...).cpu_first(CpuFirst::Only).run()`, окно 360×640, тёмная
      тема, заголовок `Rune on Aurora`, подпись `OpenCode MVP / CPU renderer`,
      кнопка `Taps: N`; маркеры в stderr `RUNE_AURORA_MVP_START/ENV/TAP`.
@@ -299,16 +301,20 @@ Rune деградацию CPU-эффектов (F2) и автоматическ�
   `-C link-arg=-Wl,--export-dynamic` (экспорт `main` для `silica-qt5`/
   `rpm-validator`).
 - Холодная сборка: 8 мин 03 с (16 CPU, `-j8`, target в `/tmp` через
-  `AURORA_DESKTOP_TARGET_DIR`), target ~3,4 ГБ. Внешняя зависимость
+  `AURORA_DESKTOP_TARGET_DIR`), target ~3,4 ГБ; пересборка после перевода на
+  git-пин форка — 5 мин 56 с. Внешняя зависимость
   `crates/terminal/build.rs` при холодном кэше скачивает Zig 0.17 и Ghostty
   для `libghostty-vt.a` (кэш `~/.cache/seer/ghostty-vt`). На диске `/home`
   свободно ~9 ГБ — для полной сборки может требоваться внешний
   target-каталог.
-- Бинарник до упаковки: 286 018 848 байт, x86_64 ELF PIE, `GLIBC max 2.35`,
+- Бинарник до упаковки (итоговая сборка с git-пином форка): 286 058 920 байт
+  (sha256 `278e2046875eef3f760f8a299840102b2ab802a3fff1ffc7da6d61a08880d46f`),
+  x86_64 ELF PIE, `GLIBC max 2.35`,
   `GLIBCXX` не требуется, `NEEDED` — только `libgcc_s.so.1`, `libm.so.6`,
   `libc.so.6`, `ld-linux-x86-64.so.2`, `main` экспортирован.
-- RPM: 100 142 122 байт, sha256
-  `6245efab4ff644549fc2e0ef83d2057a94d556c098e2cfdbfc4d6cc6147a6ba8`;
+- RPM: 100 123 611 байт, sha256
+  `892cde654b0b5e96ae0c7e3b25495c2e2dd544de6708c98b4ba797cf41e90987`
+  (с `Permissions=Internet`);
   подписан тестовым regular-сертификатом (`rpmsign-external dump`: `Noname
   developer`, Group developer, Subgroup regular, Key ID `1d8521d0…`);
   `rpm-validator -p regular` — OK (единственное замечание — пустой `rpath`).
@@ -377,20 +383,23 @@ opencode не используются.
 ### Проверка на эмуляторе после F2/F3 (финальный RPM)
 
 - `audb emulator package install` (после uninstall предыдущей версии) →
-  `installed: true, verified: true`.
+  `installed: true, verified: true`; итоговый RPM собран уже с git-пином форка
+  `ce0e208a…` и `Permissions=Internet`.
 - Установленный бинарник:
   `/opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode` (symlink
   `/usr/bin/ru.lifeteo.opencode` →
   `/opt/app/.../current/bin/ru.lifeteo.opencode`), sha256
-  `7309886a283c3908db624c47a997ce77518f50b78c000e618ef817e40182aaa3`.
+  `d446ad9c093007bfddba0d2bbfe2c46813b0a2a8ba18ba25e1ecd13986a8bbc0`.
 - Запуск `audb --device emulator app launch ru.lifeteo.opencode`
   (RuntimeManager/firejail) и запуск тапом по иконке Home (после первого
   запуска через RuntimeManager, чтобы лончер обновил плитку) открывают окно.
 - Процесс без `RUNE_CPU_FIRST` в окружении (`WAYLAND_DISPLAY=../../display/wayland-0`,
   `XDG_RUNTIME_DIR=/run/user/100000`); в `/proc/<pid>/maps` только
   `libwayland-client.so.0.23.1`, `libxkbcommon.so.0.0.0` и системные
-  библиотеки, нет `libvulkan`/`libEGL`/`libGLES`; `VmRSS` ≈ 142 696 кБ,
-  `VmSize` ≈ 1 572 216 кБ, 16 потоков; в journal нет `rune: no GPU`/
+  библиотеки, нет `libvulkan`/`libEGL`/`libGLES`; `VmRSS` ≈ 143 580 кБ,
+  `VmSize` ≈ 1 576 384 кБ, 17 потоков; после добавления `Permissions=Internet`
+  первый запуск показал диалог разрешений («Интернет», «Уведомления»), после
+  «Разрешить» окно открылось; в journal нет `rune: no GPU`/
   `needs the GPU` (только безвредный xkbcommon Compose и сообщения про
   отсутствие локального `opencode` CLI/sidecar).
 - Live-режим без CLI показывает экран «Сервер OpenCode не найден» (ожидаемо,
@@ -401,28 +410,58 @@ opencode не используются.
   `RUNE_GPU_LOG=1`: без ошибок/`needs the GPU`/`no GPU`, marks только
   `cpu.side`/`frame.first.cpu`, notes пусты; сцена сессии отрисовывается.
 
+### Форк `danilvoe/rune`, ветка `aurora` и закрепление ревизии (2026-12-19)
+
+- Локальный `rune-aurora/` переведён на форк
+  [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git): `origin` перенастроен на форк,
+  ветка `aurora/mvp` переименована в `aurora` и запушена
+  (`git push -u origin aurora`); закреплённая ревизия —
+  `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (коммиты `98b49f21` wl_shell, `61754083` F2/F3,
+  `62276728`/`032693b8`/`ce0e208a` документация; ветка `dev` форка новее —
+  `521264d3`, наша ветка `aurora` намеренно базируется на пине
+  `e0f37acc7267` из `packages/desktop/Cargo.toml`).
+- `opencode/aurora/Cargo.toml`: path-зависимость
+  `../../rune-aurora/crates/rune` заменена на
+  `rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd" }`;
+  `opencode/aurora/Cargo.lock` перегенерирован (записи source форка).
+- `opencode/packaging/aurora/build.sh`: config-патч для 19 прямых
+  git-зависимостей Rune теперь указывает
+  `{ git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd" }` (переопределяется
+  `AURORA_RUNE_FORK_URL`/`AURORA_RUNE_FORK_REV`); локальный клон форка для
+  сборки не требуется. `aurora/Cross.toml`/`Dockerfile.armv7hl` обновлены:
+  mount `AURORA_REPO_ROOT` убран, в образ добавлен `git`.
+- `rpm/ru.lifeteo.opencode.desktop`: `Permissions=Internet` (сверено с
+  `aurora-docs` 5.2.0 `desktop_requirements`: `Internet` — подключение к
+  сети, профиль «Все»); MCP `aurora-docs` в этой части сессии был доступен.
+- Проверка: сборка `opencode-desktop` с git-патчем форка прошла (5 мин 56 с),
+  RPM подписан/валидирован (`rpm-validator OK`), установлен и запущен на
+  эмуляторе; после добавления `Permissions=Internet` первый запуск показал
+  диалог разрешений Авроры («Интернет», «Уведомления»), после «Разрешить»
+  окно открылось, CPU-only (без `libvulkan`/EGL/GLES, `VmRSS` ≈ 143 580 кБ,
+  17 потоков).
+
 ### Замечания ревью 2026-12-19 (зафиксированы)
 
 - Исправлено: prewarm на Авроре (`warm.rs` → `resolve_effective`, на эмуляторе
   исчезло `rune: no GPU...`); `warn_missing_cpu_boot` учитывает
   Aurora-дефолт; `dispatch_env_tests` не зависит от ОС хоста; относительный
   `AURORA_DESKTOP_TARGET_DIR` нормализуется.
-- Открыто: `Permissions=` в `.desktop` не сверен (MCP `aurora-docs` истёк);
-  реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
+- Решено по восстановлении MCP `aurora-docs`: `Permissions=Internet` добавлен
+  в `.desktop` (сверено с `desktop_requirements`/`user_data` 5.2.0); доступ к
+  проектам/`UserDirs` — отдельная задача. Открыто: реальные триггеры
+  `Effect`/`ElementShader`/`SlugText` в UI не
   воспроизведены; Windows-only `win32/handover_tests.rs` обновлён, но не
   компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк
   (следующие тесты выносить в отдельный файл); стилистическая заметка к
   `trim_matches` (clippy новых замечаний не дал); armv7hl-реальный desktop не
-  собирался; форк не опубликован (F1 частично).
+  собирался; форк опубликован (F1 выполнен).
 
 ### Ограничения и блокеры
 
-- MCP `aurora-docs` в начале сессии работал (`get_doc_versions`, `search`,
-  `get_document` для `desktop_requirements`), но позже стал отвечать
-  `Сессия не найдена или истекла`. Список разрешений `Permissions` для
-  `.desktop` по докам не сверен → `.desktop` пока с `Permissions=` пустым
-  (как у MVP), хотя реальному клиенту для live-режима нужна сеть/возможно
-  файлы; это блокер/следующая задача (имена разрешений не выдумывались).
+- MCP `aurora-docs` в начале сессии работал, затем истёк (`Сессия не найдена
+  или истекла`) и позже восстановился. Список разрешений `.desktop` сверен:
+  добавлено `Internet` (сеть; профиль «Все»); доступ к проектам/пользовательским
+  файлам (`UserDirs`/`Documents` и т. п.) — отдельная задача.
 - Локальный сервер/`opencode-cli` в пакет не входит; sidecar в firejail
   пишет `GET /api/plugin ... Operation not supported (os error 95)`.
 - Геометрия/масштаб окна (F4) на эмуляторе: окно в левом верхнем углу,
@@ -433,10 +472,10 @@ opencode не используются.
 - Windows-тест обновлён, но не прогонялся; armv7hl-реальный desktop не
   собирался (packaging armv7hl пока MVP); устройство в этой сессии не
   проверялось.
-- Файлы форка Rune (включая F2/F3) закоммичены локально в ветке `aurora/mvp`
-  2026-12-19 (`98b49f21` — wl_shell, `61754083` — F2/F3; `62276728` —
-  AURORA_PLAN), но форк не опубликован, а path/config-патч не заменён на
-  git-пин — F1 выполнен частично.
+- Форк Rune опубликован: `https://github.com/danilvoe/rune.git`, ветка `aurora`,
+  закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (коммиты `98b49f21`, `61754083`, `62276728`,
+  `032693b8`, `ce0e208a`); `opencode/aurora/Cargo.toml` и config-патч
+  `packaging/aurora/build.sh` переведены с path на git-пин — F1 выполнен.
 
 Подробности — `docs/aurora-desktop.md`, `packaging/aurora/README.md`,
 `AURORA_PLAN.md`, `AURORA_FORK.md`, `../rune-aurora/AURORA_PLAN.md`.

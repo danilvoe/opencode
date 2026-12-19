@@ -5,7 +5,8 @@
 корневой workspace `opencode` и не меняет десктопные/веб-сборки апстрима.
 
 С 2026-12-19 `packaging/aurora/build.sh` для x86_64 собирает реальный
-`opencode-desktop` из `opencode/packages/desktop` (локальный форк Rune
+`opencode-desktop` из `opencode/packages/desktop` (форк Rune
+[https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`,
 подключается config-патчем Cargo в игнорируемом `.aurora-build/`, без правки
 `Cargo.toml`/`Cargo.lock` апстрима; см. [`../packaging/aurora/README.md`](../packaging/aurora/README.md)
 и [`../docs/aurora-desktop.md`](../docs/aurora-desktop.md)). Этот MVP-крейт
@@ -16,7 +17,7 @@
 Проверяемый результат на эмуляторе AuroraOS-5.2.0.180 (x86_64) и устройствах
 Aurora 5.1/5.2 (armv7hl, проверено на MVK-T2101, Aurora 5.1.6.110):
 
-- окно открывается через форк Rune (`wl_shell`), без `xdg-shell`;
+- окно открывается через форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`) с `wl_shell`, без `xdg-shell`;
 - фон, заголовок `Rune on Aurora`, подпись `OpenCode MVP / CPU renderer` и
   крупная контрастная кнопка-счётчик;
 - тап/клик по кнопке увеличивает счётчик: текст меняется `Taps: N`;
@@ -28,18 +29,19 @@ Aurora 5.1/5.2 (armv7hl, проверено на MVK-T2101, Aurora 5.1.6.110):
 
 ## Зависимость от форка Rune
 
-В `Cargo.toml` подключён локальный форк:
+В `Cargo.toml` подключён форк Rune
+[https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
+закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`):
 
 ```toml
-rune = { path = "../../rune-aurora/crates/rune", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd", default-features = false, features = [
     "cpu-boot",
     "text-full",
     "embedded-sans",
 ] }
 ```
 
-Это временная path-зависимость на локальный форк (в будущем — pin на ревизию
-форка Rune с патчами `wl_shell`/Maliit). Минимальные фичи дают pure-Rust
+Минимальные фичи дают pure-Rust
 сборку без C/C++ зависимостей: `cpu-boot` включает `full-runtime`,
 `embedded-sans` включает `text-full` и встраивает шрифт Inter. На Linux
 `libwayland-client.so.0` и `libxkbcommon.so.0` загружаются в рантайме через
@@ -65,9 +67,10 @@ cargo build --release --target x86_64-unknown-linux-gnu
 Aurora 5.1.6.110, armv7hl). Автотестов в `opencode/aurora` нет (политика
 апстрима «application code is truth»: `#[test]`, `tests/`, моки запрещены).
 
-Для хост-сборки нужен установленный тулчейн `1.99.1` и доступ к локальному
-`../../rune-aurora`; кросс-сборка armv7hl (`Cross.toml` + `Dockerfile.armv7hl`),
-упаковка и запуск на эмуляторе/устройстве — см.
+Для хост-сборки нужен установленный тулчейн `1.99.1` и доступ к форку
+(ревизия закреплена в `Cargo.toml`/`Cargo.lock`, локальный клон не требуется);
+кросс-сборка armv7hl (`Cross.toml` + `Dockerfile.armv7hl`), упаковка и запуск
+на эмуляторе/устройстве — см.
 [`../packaging/aurora/README.md`](../packaging/aurora/README.md).
 
 ## Ограничения CPU-рендера Rune
