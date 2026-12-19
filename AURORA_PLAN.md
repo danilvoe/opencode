@@ -1,12 +1,15 @@
 # AURORA_PLAN — план портирования OpenCode (Rune) на ОС Аврора
 
 Обновлено: 2026-12-19. Рабочая ветка — `avrora` в `opencode/`.
-Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — начат**:
+Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
+в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit,
+файловые разрешения, локальный сервер и реальные триггеры NeedsGpu):
 реальный `opencode-desktop` собран из `packages/desktop` и проверен на
 эмуляторе AuroraOS-5.2.0.180 (x86_64), NeedsGpu-скан сцен выполнен, форк
 Rune дополнен F2/F3; форк [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен; Compiled + Tested
-host). Устройство в
+ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен;
+Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
+Устройство в
 сессии 2026-12-19 не проверялось; подробности — `AURORA_HISTORY.md`,
 `docs/aurora-desktop.md`.
 
@@ -67,7 +70,15 @@ host). Устройство в
       загружены; пакет и временные файлы после проверки удалены. Подробности —
       `AURORA_HISTORY.md`, `docs/aurora-mvp.md`.
 
-## Сделано в M1 (начат 2026-12-19)
+## Сделано в M1 (2026-12-19)
+
+**Текущий прогресс:** M1 в объёме эмулятора x86_64 закрыт — сборка
+`opencode-desktop`, NeedsGpu-скан 367 сцен, F1 (форк/ветка/пин), F2/F3
+(CPU-деградация + Aurora Auto→Only и prewarm), `Permissions=Internet`,
+RPM/подпись/валидация, запуск через RuntimeManager/иконку. Открыто: доступ к
+файлам (`UserDirs`/проекты), локальный сервер/`opencode-cli`/sidecar,
+реальные триггеры `Effect`/`ElementShader`/`SlugText`, F4 (геометрия),
+F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
@@ -182,6 +193,12 @@ host). Устройство в
 
 ## Следующие шаги (M1+, после решения оператора)
 
+Выполнено 2026-12-19 и не требует действий в этом списке: **F1** — форк
+[danilvoe/rune](https://github.com/danilvoe/rune.git), ветка `aurora`,
+закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` в
+`opencode/aurora/Cargo.toml` и `packaging/aurora/build.sh`; **F2/F3** — в
+ветке `aurora`; `Permissions=Internet` сверено с `aurora-docs` 5.2.0.
+
 1. **Permissions (частично):** `Permissions=Internet` добавлен и сверен с
    `aurora-docs` 5.2.0 (`desktop_requirements`, `user_data`) после
    восстановления MCP; остаётся решить доступ к проектам/пользовательским
@@ -194,15 +211,10 @@ host). Устройство в
    `opencode-desktop` в левом верхнем углу, интерфейс компактный; разобрать
    scale/window geometry и `qt_surface_extension` (ориентация/статусбар);
    меню/popup на `wl_shell`; проверить ввод, буфер обмена (`wl_data_device`).
-4. **F1 — форк Rune закреплён (выполнено 2026-12-19):** форк
-   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-   закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` в `opencode/aurora/Cargo.toml` и
-   config-патче `packaging/aurora/build.sh`; пины `packages/desktop` не
-   менялись; `AURORA_FORK.md` обновлён.
-5. **F5 — Maliit IME:** мост на D-Bus Maliit (экранная клавиатура;
+4. **F5 — Maliit IME:** мост на D-Bus Maliit (экранная клавиатура;
    `zwp_text_input_v3` на Авроре нет), сверка с `aurora-docs` и проверка на
    эмуляторе/устройстве.
-6. **F6 — другие платформы и проверки:** armv7hl-реальный
+5. **F6 — другие платформы и проверки:** armv7hl-реальный
    `opencode-desktop` (сейчас armv7hl собирает MVP-крейт), aarch64
    (TrustPhone T1, Aurora 5.2.2), sysroot Platform SDK; измерить CPU/память
    полного desktop и `wl_shm`-слоты; воспроизвести реальные триггеры
