@@ -8,7 +8,8 @@ armv7hl при ядре aarch64). aarch64-устройство (TrustPhone T1) �
 (его использует ветка `armv7hl` в `packaging/aurora/build.sh`), но реальный
 `opencode-desktop` уже собран из `packages/desktop` и запущен на эмуляторе
 AuroraOS-5.2.0.180 (x86_64) — см. [`aurora-desktop.md`](aurora-desktop.md) и
-запись 2026-12-19 в `AURORA_HISTORY.md`. Устройство в сессии 2026-12-19 не
+запись 2026-12-19 в `AURORA_HISTORY.md`; F4 (окно 720×1600, UI 2×,
+`qt_surface_extension`) закрыт на эмуляторе. Устройство в сессии 2026-12-19 не
 проверялось.
 
 ## Что проверялось
@@ -96,7 +97,7 @@ Vulkan API появился (см. `doc/5.2.0/software_development/guides/vulkan
 `opencode/aurora/Cargo.toml`:
 
 ```toml
-rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "79bcdb16ec95a662943826f2fd2ac5a7f7746d03", default-features = false, features = [
     "cpu-boot", "text-full", "embedded-sans",
 ] }
 ```
@@ -184,8 +185,9 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
   касания; `xkbcommon: ERROR: couldn't find a Compose file for locale "C"` —
   безвредное предупреждение); PID 6958, topmost `(6958,)`, `VmRSS` 30 696 кБ,
   `VmSize` 68 652 кБ, 9 потоков;
-- окно 360×640 с scale 1 на экране 1200×2000 выглядит мелким — геометрия и
-  масштаб окна требуют отдельной проработки (F4);
+- окно 360×640 с scale 1 на экране 1200×2000 выглядит мелким — для
+  `opencode-desktop` это исправлено в F4 на эмуляторе (окно 720×1600, UI 2×);
+  MVP-крейт по-прежнему 360×640; на устройстве F4 не проверялся;
 - ограничения проверки: скриншот не снимался — `audb-agent`/root SSH на
   устройстве не настроены, а `org.nemomobile.lipstick.saveScreenshot`
   возвращает `AccessDenied` (нет группы `privileg`); запуск тапом по иконке
@@ -208,7 +210,7 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
   `qt_surface_extension` generic properties (статусбар) и ориентация не
   отправляются.
 - Патч Rune живёт в форке [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora` (от `e0f37acc7267`), закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`
+  ветка `aurora` (от `e0f37acc7267`), закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`
   (F1 выполнен); локальный клон — `rune-aurora/`.
 - armv7hl (MVK-T2101, Aurora 5.1.6) проверен на уровне Device (см. выше);
   aarch64 (TrustPhone T1, Aurora 5.2.2) ещё не проверялся; окно 360×640 на

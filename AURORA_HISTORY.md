@@ -479,3 +479,121 @@ opencode не используются.
 
 Подробности — `docs/aurora-desktop.md`, `packaging/aurora/README.md`,
 `AURORA_PLAN.md`, `AURORA_FORK.md`, `../rune-aurora/AURORA_PLAN.md`.
+
+## 2026-12-19 — M1/F4: окно 720×1600, UI 2× и qt_surface_extension на эмуляторе
+
+**Уровень проверки: Emulator** (AuroraOS-5.2.0.180, x86_64); для патча
+форка Rune — **Compiled + Tested (host)**. Реальное устройство не
+проверялось.
+
+### Задача
+
+Закрыть F4 в объёме эмулятора: разобраться с геометрией/масштабом окна
+`opencode-desktop` на `wl_shell`, отправить `qt_surface_extension` свойства
+(ориентация/статусбар), проверить in-window меню, ввод и буфер обмена.
+
+### Эмпирическая разведка на эмуляторе (probe-клиент)
+
+Временный probe-клиент на `libwayland-client` (вне репозитория) и
+`wayland-info` (скопирован на эмулятор) показали:
+
+- `wl_output` mode 720×1600, `scale=1`, `transform=0`; глобалы: `wl_shell`
+  v1, `qt_surface_extension` v1, `wp_viewporter` v1,
+  `wl_data_device_manager` v1, `zwp_text_input_manager_v2` v1; нет
+  `xdg_wm_base`, `wp_fractional_scale`, `zwp_text_input_manager_v3`.
+- `set_toplevel()` с буфером 720×800 — configure не приходит (окно 720×800 в
+  левом верхнем углу); `set_toplevel()` с буфером 720×1600 занимает весь экран.
+- `set_fullscreen(Default, 0, None)` / `set_maximized(None)` дают
+  `wl_shell_surface.configure(edges=0, w=720, h=1600)`; `onscreen_visibility`
+  fullscreen → 5, maximized → 4.
+- `qt_extended_surface.update_generic_property("STATUSBAR_VISIBLE",
+  QVariant(bool))`: `[0,0,0,1,0,1]` показывает системный статусбар overlay,
+  `[0,0,0,1,0,0]` скрывает; `set_content_orientation_mask(1)` принимается.
+  Lipstick шлёт клиенту `SOFTBUTTONS_HEIGHT` (int, 0 на эмуляторе).
+- Причина мелкого UI: `rune-host` `text_scale` на Linux читает GNOME
+  portal/GSettings, которых на Авроре нет → `Cx::system_text_scale()=1.0`;
+  референс `yamusic-rs` использует прикладной масштаб 2× на Авроре, не меняя
+  `wl_output.scale`.
+
+### Патч форка Rune (Compiled + Tested host; коммит `79bcdb16`)
+
+- `crates/rune-core/src/env.rs`: общие `aurora_os_release(content)` и
+  `running_on_aurora()` (`OnceLock`, `/etc/os-release`, только Linux; вне
+  Linux/wasm — false); `rune-host` `cpu_first` и `feature_warn` делегируют.
+- `crates/rune-host/src/platform/text_scale.rs`: на Linux при
+  `running_on_aurora()` `platform_current`/`platform_cached` возвращают
+  `AURORA_UI_SCALE = 2.0` без portal/GSettings; `RUNE_TEXT_SCALE` и test
+  overrides выше приоритетом; `set_linux_display` прогревает детект.
+  В opencode `effective_zoom = user_zoom * system_text_scale` применяется
+  один раз через `cx.zoom` (двойного масштабирования нет).
+- `crates/rune-window/src/unix/wayland/{aurora.rs,aurora_tests.rs,mod.rs,event_loop.rs}`:
+  только в ветке `wl_shell` при `running_on_aurora()` начальный
+  `size`/`floating_size` = логический размер наибольшего `wl_output`
+  (transform/scale учтены); обычное окно остаётся `set_toplevel()` (не
+  превращается в maximized/fullscreen), `maximized`/`fullscreen` — как раньше;
+  перед первым `wl_surface.commit()` шлются
+  `set_content_orientation_mask(Orientation::PortraitOrientation)` и
+  `update_generic_property("STATUSBAR_VISIBLE", QVariant(false))`.
+  xdg-ветка и обычный Linux не изменены; changelog
+  `rune-aurora/changelog/unreleased/2026-12-19-aurora-wl-shell-window.md`.
+- Проверки: `cargo check -p rune-core` OK; `cargo check -p rune-window
+  --features wayland,wayland-dlopen` и `--tests` OK; `cargo check
+  --features wayland-core`/`--tests` OK; `cargo test -p rune-window --lib
+  --features wayland,wayland-dlopen` — 118 passed (включая 5 новых);
+  `cargo check -p rune-host` OK; `cargo test -p rune --lib
+  window::cpu_first::tests` — 27 passed; `cargo test -p rune --lib
+  platform::text_scale` — 14 passed; clippy по `rune-host`/`rune-window` без
+  новых замечаний в затронутых файлах; `scripts/file-size.sh` — errors 0.
+- Независимое ревью: blocker'ов нет; учтены замечания (прогрев детекта
+  Авроры в `set_linux_display`, комментарий про будущий `wl_output.scale>=2`,
+  фиксация ограничений).
+- Форк запушен: `79bcdb16` (`feat(rune-window): Aurora OS wl_shell window
+  sizing, UI scale and qt surface properties`), docs-коммит `030456cc`;
+  пин обновлён в `opencode/aurora/Cargo.toml`, `aurora/Cargo.lock` и
+  `packaging/aurora/build.sh`.
+
+### Сборка, RPM и эмулятор (Emulator x86_64)
+
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop ./build.sh x86_64`:
+  сборка 5 мин 37 с (`release-quick`, форк `79bcdb16`), бинарник 286 049 784
+  байт (sha256
+  `032b7673c54c71e84cdfea9999235f6194a4ec71e268befb90643a807e722bc7`),
+  `GLIBC max 2.35`, `GLIBCXX` не требуется; RPM 100 126 369 байт (sha256
+  `dea8b7770ace415f98c72f039aca8555061f620783c7b183273bf7dc9d74ae63`),
+  подписан test regular, `rpm-validator -p regular` OK (warning пустой rpath).
+- Установка на эмулятор → `installed: true, verified: true`; после
+  переустановки разрешение `Internet` выдано `audb permission grant
+  ru.lifeteo.opencode --all-requested --disable-prompt` (диалог отключён).
+- Запуск `audb app launch` и тап по карточке/иконке OpenCode на Home: окно
+  занимает весь экран (QMP-скриншот 360×800 = физические 720×1600), UI 2×
+  (layout 360×800 pt, узкая раскладка), системного статусбара-оверлея нет.
+- Прямой запуск с `WAYLAND_DEBUG=client RUNE_GPU_LOG=1 --fixture
+  /tmp/fixture.json --scene session --launch-trace`: в протоколе
+  `set_toplevel`, `qt_extended_surface.set_content_orientation_mask(1)`,
+  `update_generic_property("STATUSBAR_VISIBLE", array[6])`, буфер
+  `create_buffer(…, 720, 1600, 2880, …)`; `set_buffer_scale`/`set_destination`
+  не требуются (scale 1).
+- Ввод/меню: тап по меню (surface-local 52,42) даёт `wl_touch.down/up` и
+  открывает in-window меню OpenCode; тап по композеру открывает in-window
+  выбор модели; `wl_keyboard.enter/leave` приходит; экранной клавиатуры
+  Maliit нет (F5; `audb text` требует клавиатуру).
+- Память/карты: `VmRSS` ≈ 144 892 кБ (рантайм), `RssAnon` ≈ 14 868 кБ,
+  15 потоков; в `/proc/<pid>/maps` только `libwayland-client.so.0.23.1`,
+  `libxkbcommon.so.0.0.0` и системные библиотеки; нет
+  `libvulkan`/`libEGL`/`libGLES`; в журнале нет `rune: no GPU`/`needs the
+  GPU`/`panic`.
+- Буфер обмена: probe подтвердил `wl_data_device.set_selection` с
+  `text/plain;charset=utf-8` (композитор запрашивает data source), но чтение
+  требует фокуса клиента; copy/paste в UI opencode ещё не проверен.
+- Ограничения/наблюдения: в live-диалоге «Сервер OpenCode не найден» на
+  360 pt текст третьей кнопки выходит за правый край диалога (вёрстка
+  opencode, не Rune; fixture-сцена «session» помещается); устройство
+  5.1.6/armv7hl/TrustPhone не проверялось; клиентский статусбар скрыт
+  (`STATUSBAR_VISIBLE=false`), показ потребует safe-area отступа; все
+  `wl_shell`-окна на Авроре (включая settings/aux) получают размер экрана;
+  при будущем `wl_output.scale>=2` 2× text scale и scale окна перемножатся.
+- После проверки: пакет удалён, временные probe-файлы и скриншоты удалены,
+  эмулятор остановлен.
+
+Подробности — `docs/aurora-desktop.md` §5a, `AURORA_PLAN.md`,
+`AURORA_FORK.md`, `../rune-aurora/AURORA_PLAN.md`.

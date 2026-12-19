@@ -6,7 +6,7 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`). Форк подключается config-патчем Cargo в игнорируемом
+  `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`). Форк подключается config-патчем Cargo в игнорируемом
   `.aurora-build/`, без правки `packages/desktop/Cargo.toml` и `Cargo.lock`;
 - **armv7hl** — реальные устройства Aurora 5.1/5.2 с 32-битным userspace:
   пока MVP-крейт `opencode/aurora` (`opencode-aurora-mvp`), cross-сборка
@@ -45,7 +45,7 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (локальный клон не обязателен; нужен
+  закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` 19 прямых git-зависимостей Rune (включая `rune-kit-core` и
     `rune-theme-opencode`) перенаправляются на форк через
@@ -98,7 +98,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` для 19 прямых git-зависимостей Rune (включая
+       `rev = 79bcdb16ec95a662943826f2fd2ac5a7f7746d03` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -302,7 +302,7 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   `cpu_first.needs_gpu`/`cpu_first.degraded_paint`, notes пусты, только
   `cpu.side`/`frame.first.cpu`.
 - Патч форка Rune F2/F3 (Compiled + Tested host; форк `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
+  ветка `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
   `Waiting | Building` все `degradable` причины кроме `NativeSurface`
   (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend` и косметика)
   возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при
@@ -326,13 +326,28 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   verified: true`), запуск без `RUNE_CPU_FIRST` через `audb` и с иконки
   открывает окно без `rune: no GPU`/`needs the GPU` (до исправления `warm.rs`
   на эмуляторе при запуске без env было `rune: no GPU...`).
+- F4 (2026-12-19, Emulator x86_64; форк `79bcdb16`): окно
+  `opencode-desktop` во весь экран 720×1600, UI 2× (layout 360×800 pt,
+  узкая раскладка), `qt_surface_extension` `set_content_orientation_mask(1)`
+  + `update_generic_property("STATUSBAR_VISIBLE", QVariant(false))`;
+  WAYLAND_DEBUG подтверждает `set_toplevel` без `set_maximized/fullscreen`,
+  буфер 720×1600 и оба qt-запроса до первого commit; тач и in-window меню
+  работают; `VmRSS` ≈ 144 892 кБ, 15 потоков, без Vulkan/EGL/GLES. Новый RPM:
+  бинарник 286 049 784 байт (sha256
+  `032b7673c54c71e84cdfea9999235f6194a4ec71e268befb90643a807e722bc7`),
+  RPM 100 126 369 байт (sha256
+  `dea8b7770ace415f98c72f039aca8555061f620783c7b183273bf7dc9d74ae63`),
+  сборка 5 мин 37 с, подпись/валидатор OK.
 - Ограничения/блокеры: для `.desktop` добавлено `Permissions=Internet`
   (сверено с `aurora-docs` 5.2.0 после восстановления MCP); доступ к файлам
   пользователя/`UserDirs` не заявлялся — отдельная задача; локальный
   сервер/`opencode-cli` в пакет не входит, sidecar в firejail пишет
-  `GET /api/plugin ... Operation not supported (os error 95)`; геометрия/
-  масштаб окна (F4) на эмуляторе не исправлялись (окно в левом верхнем углу,
-  интерфейс компактный); реальные триггеры `Effect`/`ElementShader`/`SlugText`
+  `GET /api/plugin ... Operation not supported (os error 95)`; F4 на
+  эмуляторе закрыт, но live-диалог «Сервер OpenCode не найден» на 360 pt
+  имеет overflow текста третьей кнопки (UI opencode), copy/paste в UI не
+  проверен (probe подтвердил `set_selection` и запрос data source), статусбар
+  скрыт (`STATUSBAR_VISIBLE=false`, показ потребует safe-area отступа);
+  реальные триггеры `Effect`/`ElementShader`/`SlugText`
   в UI на эмуляторе не воспроизведены; Windows-only тест обновлён, но не
   компилировался/не запускался; armv7hl-реальный `opencode-desktop` не
   собирался (armv7hl пока MVP); устройство не проверялось.

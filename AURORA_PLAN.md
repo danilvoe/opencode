@@ -6,9 +6,11 @@
 файловые разрешения, локальный сервер и реальные триггеры NeedsGpu):
 реальный `opencode-desktop` собран из `packages/desktop` и проверен на
 эмуляторе AuroraOS-5.2.0.180 (x86_64), NeedsGpu-скан сцен выполнен, форк
-Rune дополнен F2/F3; форк [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен;
-Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
+Rune дополнен F2/F3/F4 (окно 720×1600, UI 2×, `qt_surface_extension`); форк
+[https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
+ветка `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`
+(F1/F4 выполнены; Compiled + Tested host; `avrora` запушена в `origin`,
+`aurora` — в форк; docs-коммит `030456cc`).
 Устройство в
 сессии 2026-12-19 не проверялось; подробности — `AURORA_HISTORY.md`,
 `docs/aurora-desktop.md`.
@@ -74,11 +76,13 @@ Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в �
 
 **Текущий прогресс:** M1 в объёме эмулятора x86_64 закрыт — сборка
 `opencode-desktop`, NeedsGpu-скан 367 сцен, F1 (форк/ветка/пин), F2/F3
-(CPU-деградация + Aurora Auto→Only и prewarm), `Permissions=Internet`,
+(CPU-деградация + Aurora Auto→Only и prewarm), F4 (окно 720×1600, UI 2×,
+`qt_surface_extension`, in-window меню/ввод), `Permissions=Internet`,
 RPM/подпись/валидация, запуск через RuntimeManager/иконку. Открыто: доступ к
 файлам (`UserDirs`/проекты), локальный сервер/`opencode-cli`/sidecar,
-реальные триггеры `Effect`/`ElementShader`/`SlugText`, F4 (геометрия),
-F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
+реальные триггеры `Effect`/`ElementShader`/`SlugText`, copy/paste в UI
+(F4-остаток), F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест),
+F7 (гигиена).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
@@ -149,6 +153,37 @@ F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (г�
       найден»; прямой запуск с `--fixture ... --scene session --launch-trace`
       и `RUNE_GPU_LOG=1` рисует сцену без ошибок, marks только
       `cpu.side`/`frame.first.cpu`, notes пусты.
+- [x] **F4 — окно 720×1600, UI 2×, `qt_surface_extension`, меню/ввод
+      (Compiled + Tested host; Emulator x86_64; коммит форка `79bcdb16`):**
+      probe-клиент на эмуляторе подтвердил `wl_output` 720×1600 `scale=1`,
+      `set_toplevel` без configure, `set_fullscreen`/`set_maximized` →
+      `configure(720,1600)`, `STATUSBAR_VISIBLE=false` (`[0,0,0,1,0,0]`)
+      скрывает системный статусбар, `set_content_orientation_mask(1)`
+      принимается. В форке: общий `rune-core::env` детект Авроры,
+      `rune-host` `text_scale` 2.0 на Авроре без portal/GSettings (UI 2× через
+      `effective_zoom`), `rune-window` в `wl_shell` на Авроре задаёт размер
+      окна по наибольшему `wl_output` и шлёт portrait-orientation +
+      `STATUSBAR_VISIBLE=false` до первого commit; xdg-ветка и обычный Linux
+      не менялись. Проверки: rune-window 118 passed, `platform::text_scale`
+      14 passed, `window::cpu_first::tests` 27 passed, `file-size.sh` errors 0.
+      Сборка `opencode-desktop` с `79bcdb16` — 5 мин 37 с; бинарник
+      286 049 784 байт (sha256
+      `032b7673c54c71e84cdfea9999235f6194a4ec71e268befb90643a807e722bc7`),
+      RPM 100 126 369 байт (sha256
+      `dea8b7770ace415f98c72f039aca8555061f620783c7b183273bf7dc9d74ae63`),
+      подписан test regular, валидатор OK. На эмуляторе: RPM установлен
+      (`installed: true, verified: true`), запуск через RuntimeManager и с
+      иконки Home — окно во весь экран 720×1600, UI 2× (layout 360×800 pt),
+      статусбара-оверлея нет; WAYLAND_DEBUG: `set_content_orientation_mask(1)`,
+      `update_generic_property("STATUSBAR_VISIBLE", array[6])`, буфер
+      720×1600; тач (`wl_touch`) и in-window меню работают; `VmRSS` ≈ 144 892
+      кБ, 15 потоков, только `libwayland-client`/`libxkbcommon`, без
+      Vulkan/EGL/GLES; в journal нет `rune: no GPU`/`needs the GPU`/`panic`.
+      Ограничения: live-диалог «Сервер OpenCode не найден» на 360 pt — текст
+      третьей кнопки выходит за край диалога (UI opencode); copy/paste в UI не
+      проверен (probe подтвердил `set_selection` + запрос data source);
+      устройство 5.1.6/armv7hl/TrustPhone не проверялось; если
+      `wl_output.scale>=2`, 2× text scale и scale окна перемножатся.
 
 ## Стратегия деградации эффектов и минимальных правок opencode
 
@@ -195,8 +230,8 @@ F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (г�
 
 Выполнено 2026-12-19 и не требует действий в этом списке: **F1** — форк
 [danilvoe/rune](https://github.com/danilvoe/rune.git), ветка `aurora`,
-закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` в
-`opencode/aurora/Cargo.toml` и `packaging/aurora/build.sh`; **F2/F3** — в
+закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` в
+`opencode/aurora/Cargo.toml` и `packaging/aurora/build.sh`; **F2/F3/F4** — в
 ветке `aurora`; `Permissions=Internet` сверено с `aurora-docs` 5.2.0.
 
 1. **Permissions (частично):** `Permissions=Internet` добавлен и сверен с
@@ -207,10 +242,12 @@ F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (г�
    локальный сервер/CLI/sidecar в RPM и как он работает в firejail (сейчас
    sidecar пишет `GET /api/plugin ... Operation not supported (os error 95)`,
    live-режим показывает «Сервер OpenCode не найден»).
-3. **F4 — геометрия/масштаб окна и `wl_shell`:** на эмуляторе окно
-   `opencode-desktop` в левом верхнем углу, интерфейс компактный; разобрать
-   scale/window geometry и `qt_surface_extension` (ориентация/статусбар);
-   меню/popup на `wl_shell`; проверить ввод, буфер обмена (`wl_data_device`).
+3. **F4 — остатки (эмулятор закрыт 2026-12-19):** проверка на устройстве
+   5.1.6/armv7hl/TrustPhone (высота статусбара/safe-area, `theme_pixel_ratio`),
+   copy/paste в UI opencode (probe подтвердил `wl_data_device.set_selection`),
+   overflow-текст кнопки в live-диалоге на 360 pt (UI opencode),
+   `BACKGROUND_VISIBLE`/`set_window_flags` и вторые/transient-окна на
+   `wl_shell` (сейчас все окна на Авроре во весь экран).
 4. **F5 — Maliit IME:** мост на D-Bus Maliit (экранная клавиатура;
    `zwp_text_input_v3` на Авроре нет), сверка с `aurora-docs` и проверка на
    эмуляторе/устройстве.
@@ -232,12 +269,16 @@ F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест), F7 (г�
   пишет `GET /api/plugin ... Operation not supported (os error 95)`;
   live-режим без сервера недоступен.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен).
+  ветка `aurora`, ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (F1/F4
+  выполнены; docs-коммит `030456cc`).
 - F2/F3 проверены unit-тестами Rune (host) и существующими degraded-render
   тестами; реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI на
   эмуляторе не воспроизведены. Windows-тест обновлён, но не прогонялся.
-- Геометрия/масштаб окна (F4) не исправлены: на эмуляторе интерфейс
-  компактный, окно в левом верхнем углу.
+- F4 (геометрия/масштаб) закрыт на эмуляторе x86_64 (окно 720×1600, UI 2×,
+  `qt_surface_extension`); остаются устройство 5.1.6/armv7hl/TrustPhone,
+  copy/paste в UI, overflow-текст третьей кнопки live-диалога opencode на
+  360 pt, скрытый статусбар требует safe-area отступа для показа, и
+  пересмотр 2× text scale при будущем `wl_output.scale>=2`.
 - armv7hl-реальный `opencode-desktop` не собирался (packaging armv7hl пока
   MVP); aarch64 (TrustPhone T1) не проверялся; в сессии 2026-12-19 реальное
   устройство не проверялось.

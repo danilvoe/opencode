@@ -6,7 +6,7 @@
 
 С 2026-12-19 `packaging/aurora/build.sh` для x86_64 собирает реальный
 `opencode-desktop` из `opencode/packages/desktop` (форк Rune
-[https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`,
+[https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`,
 подключается config-патчем Cargo в игнорируемом `.aurora-build/`, без правки
 `Cargo.toml`/`Cargo.lock` апстрима; см. [`../packaging/aurora/README.md`](../packaging/aurora/README.md)
 и [`../docs/aurora-desktop.md`](../docs/aurora-desktop.md)). Этот MVP-крейт
@@ -31,10 +31,10 @@ Aurora 5.1/5.2 (armv7hl, проверено на MVK-T2101, Aurora 5.1.6.110):
 
 В `Cargo.toml` подключён форк Rune
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`):
+закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`):
 
 ```toml
-rune = { git = "https://github.com/danilvoe/rune.git", rev = "ce0e208a5208ce1375e5fcc551b8bf42ffc414cd", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "79bcdb16ec95a662943826f2fd2ac5a7f7746d03", default-features = false, features = [
     "cpu-boot",
     "text-full",
     "embedded-sans",

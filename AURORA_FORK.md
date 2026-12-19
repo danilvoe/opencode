@@ -5,9 +5,9 @@
 `оставляем: причина`.
 
 Обновлено: 2026-12-19 (реальный `opencode-desktop` на эмуляторе
-AuroraOS-5.2.0.180 и патч форка Rune F2/F3; ранее — MVP-спайк Rune на
-эмуляторе AuroraOS-5.2.0.180 и устройстве MVK-T2101, Aurora 5.1.6.110,
-armv7hl).
+AuroraOS-5.2.0.180, патч форка Rune F2/F3 и F4 — окно 720×1600, UI 2×,
+`qt_surface_extension`; ранее — MVP-спайк Rune на эмуляторе
+AuroraOS-5.2.0.180 и устройстве MVK-T2101, Aurora 5.1.6.110, armv7hl).
 
 ## 1. Код `opencode` (ветка `avrora`)
 
@@ -19,7 +19,7 @@ armv7hl).
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`). | появилось — спайк MVP (обновлено 2026-12-19) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`). | появилось — спайк MVP (обновлено 2026-12-19) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. | появилось — спайк MVP (обновлено 2026-12-19) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1 (Summary/Description обновлены), `.desktop` обновлён (`Name`/`Name[ru]=OpenCode`, `Comment`/`Comment[ru]`, `Exec=/usr/bin/ru.lifeteo.opencode`, `Permissions=Internet`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop`, Emulator) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
@@ -28,7 +28,8 @@ armv7hl).
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd`); пины/манифесты `packages/desktop` не меняются
+закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`, F4; docs-коммит
+`030456cc`); пины/манифесты `packages/desktop` не меняются
 (F1 выполнен).
 
 ## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
@@ -40,8 +41,10 @@ armv7hl).
   (совпадает с пином `anomalyco/rune` в `packages/desktop/Cargo.toml`).
 - Рабочая ветка: **`aurora`** (запушена в форк 2026-12-19, `origin` =
   `https://github.com/danilvoe/rune.git`). Коммиты: `98b49f21` (wl_shell), `61754083` (F2/F3),
-  `62276728`/`032693b8`/`ce0e208a` (документация); закреплённая ревизия —
-  `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен).
+  `79bcdb16` (F4: окно/масштаб/qt_surface_extension на Авроре),
+  `62276728`/`032693b8`/`ce0e208a`/`030456cc` (документация); закреплённая
+  ревизия — `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (F1/F4 выполнены;
+  docs-коммит `030456cc` идёт следом, код не меняет).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
   [`../rune-aurora/AURORA_PLAN.md`](../rune-aurora/AURORA_PLAN.md).
 
@@ -67,6 +70,12 @@ armv7hl).
 | `crates/rune/src/window/dispatch_env_tests.rs` | Сделан независимым от ОС хоста (7 passed, 1 ignored; child-тест `effective_env_child` прошёл). | появилось — в форке (ветка `aurora`, `61754083`) |
 | `crates/rune/src/window/win32/handover_tests.rs` | Обновлён под F2; Windows-only, не компилировался/не запускался, проверен rustfmt-парсингом. | появилось — в форке (ветка `aurora`, `61754083`) |
 | `changelog/unreleased/2026-12-19-aurora-cpu-only.md` | Changelog изменений F2/F3. | появилось — в форке (ветка `aurora`, `61754083`) |
+| `crates/rune-core/src/env.rs` | F4: общий детект Авроры `aurora_os_release` (парсер `ID=auroraos`) и `running_on_aurora` (`OnceLock`, `/etc/os-release`, только Linux; off-Linux/wasm — false); `rune-host` `cpu_first`/`feature_warn` делегируют сюда. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `crates/rune-host/src/platform/text_scale.rs` | F4: на Linux для Авроры `platform_current`/`platform_cached` возвращают `AURORA_UI_SCALE = 2.0` без portal/GSettings (даёт UI 2× в opencode через `effective_zoom`); `RUNE_TEXT_SCALE`/test overrides выше приоритетом; `set_linux_display` прогревает детект Авроры. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `crates/rune-window/src/unix/wayland/aurora.rs`, `aurora_tests.rs`, `mod.rs` | F4: хелперы Aurora+`wl_shell`: логический размер вывода (transform/scale), выбор наибольшего монитора, режим `Toplevel`/`Maximized`/`Fullscreen`, начальный размер по монитору только на Авроре; `configure_qt_extended_surface` — `set_content_orientation_mask(PortraitOrientation)` и `update_generic_property("STATUSBAR_VISIBLE", QVariant(false) [0,0,0,1,0,0])`; 5 unit-тестов. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `crates/rune-window/src/unix/wayland/event_loop.rs` | F4: в ветке `wl_shell` при `running_on_aurora()` начальный `size`/`floating_size` окна = размер наибольшего `wl_output` (обычное окно остаётся `set_toplevel`, не превращается в maximized/fullscreen); qt-запросы до первого `wl_surface.commit()`; xdg-ветка и не-Aurora Linux без изменений. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `crates/rune/src/platform/text_scale_tests.rs` | F4: тест `aurora_linux_scale_is_two_x_without_os_probe_and_keeps_override_precedence` (14 passed в `platform::text_scale`). | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `changelog/unreleased/2026-12-19-aurora-wl-shell-window.md` | F4: changelog изменений окна/масштаба/qt_surface_extension. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
 
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
@@ -92,6 +101,21 @@ armv7hl).
   `cpu_first_tests.rs` 997);
 - `crates/rune/src/window/win32/handover_tests.rs` обновлён, но Windows-only
   тест не компилировался/не запускался (проверен rustfmt-парсингом).
+
+Проверки форка 2026-12-19 (F4, Compiled + Tested host, коммит `79bcdb16`):
+
+- `cargo check -p rune-core` — OK;
+- `cargo check -p rune-window --features wayland,wayland-dlopen` и
+  `--tests` — OK; `cargo check --features wayland-core` и `--tests` — OK;
+- `cargo test -p rune-window --lib --features wayland,wayland-dlopen` — 118
+  passed (включая 5 новых Aurora-тестов);
+- `cargo check -p rune-host` — OK; `cargo test -p rune --lib
+  window::cpu_first::tests` — 27 passed; `cargo test -p rune --lib
+  platform::text_scale` — 14 passed;
+- `cargo clippy -p rune-host --lib` и `cargo clippy -p rune-window --lib
+  --features wayland,wayland-dlopen` — новых замечаний в затронутых файлах
+  нет; `bash scripts/file-size.sh` — errors 0 (`event_loop.rs` 767 строк,
+  `aurora.rs` 110, `aurora_tests.rs` 169).
 
 Проверки на устройстве (Device, 2026-12-18):
 
@@ -121,6 +145,28 @@ armv7hl).
   `docs/aurora-desktop.md`, `AURORA_HISTORY.md`.
 - NeedsGpu-скан 367 сцен до F2/F3: 0 `needs the GPU`/`panic`/`no GPU`, 0
   марок `cpu_first.needs_gpu`/`cpu_first.degraded_paint`.
+- F4 (2026-12-19, Emulator x86_64, коммит `79bcdb16`): на эмуляторе
+  `wl_output` 720×1600 `scale=1`; probe-клиентом подтверждено, что
+  `set_toplevel` не шлёт configure, а `set_fullscreen`/`set_maximized` дают
+  `configure(720,1600)`; `STATUSBAR_VISIBLE=false` (`[0,0,0,1,0,0]`) скрывает
+  системный статусбар, `[0,0,0,1,0,1]` — показывает overlay;
+  `set_content_orientation_mask(1)` принимается. Новый RPM
+  (`opencode-desktop`, форк `79bcdb16`) собран/подписан/валидирован
+  (`rpm-validator OK`), установлен (`installed: true, verified: true`),
+  запускается через RuntimeManager и с иконки Home: окно занимает весь экран
+  720×1600, UI 2× (layout 360×800 pt, узкая раскладка), статусбара-оверлея
+  нет; в WAYLAND_DEBUG — `set_toplevel`,
+  `set_content_orientation_mask(1)`, `update_generic_property("STATUSBAR_VISIBLE",
+  array[6])`, буфер 720×1600; тач (`wl_touch`) доставляется, in-window меню
+  открывается; `VmRSS` ≈ 144 892 кБ, 15 потоков, только
+  `libwayland-client`/`libxkbcommon` (без Vulkan/EGL/GLES), в журнале нет
+  `rune: no GPU`/`needs the GPU`/`panic`. Ограничения: в live-диалоге
+  «Сервер OpenCode не найден» на 360 pt текст третьей кнопки выходит за край
+  диалога (UI opencode, не Rune); copy/paste в UI не проверен (probe
+  подтвердил `wl_data_device.set_selection` и запрос data source
+  композитором, чтение требует фокуса клиента); устройство 5.1.6/armv7hl не
+  проверялось; при будущем `wl_output.scale>=2` 2× text scale и scale окна
+  перемножатся.
 - MCP `aurora-docs` в начале сессии работал, затем истёк и позже восстановился;
   для `.desktop` сверено и добавлено `Permissions=Internet` (доступ к
   файлам/`UserDirs` — отдельная задача).
@@ -138,12 +184,14 @@ armv7hl).
   не воспроизводились; `Permissions=Internet` добавлен и сверен с
   `aurora-docs` 5.2.0 (доступ к файлам/`UserDirs` — отдельная задача).
 
-Ограничения спайка (не входит в этот патч):
+Ограничения спайка/патчей:
 
-- масштаб/геометрия окна: 360×640 с scale 1 на экране 1200×2000 выглядит
-  мелким (F4); скриншот на устройстве не снимался (нет `audb-agent`/root SSH,
-  `lipstick.saveScreenshot` требует `privileg`), запуск с иконки не
-  автоматизирован;
+- F4 (2026-12-19) закрыл геометрию/масштаб на эмуляторе x86_64: окно
+  `opencode-desktop` 720×1600, UI 2×; остаётся проверка на устройстве
+  5.1.6/armv7hl/TrustPhone (другой `theme_pixel_ratio`/высота статусбара) и
+  copy/paste в UI; скриншот на устройстве не снимался (нет
+  `audb-agent`/root SSH, `lipstick.saveScreenshot` требует `privileg`),
+  запуск с иконки на устройстве не автоматизирован;
 - Maliit/экранная клавиатура через D-Bus (в Rune её нет; `zwp_text_input_v3`
   на Авроре отсутствует);
 - `xdg-popup`/transient/меню (`set_wayland_parent` на `wl_shell` возвращает
@@ -159,7 +207,7 @@ armv7hl).
   `PaintDegraded + StayOnCpu` (F2), но реальные триггеры
   `Effect`/`ElementShader`/`SlugText` в UI на эмуляторе не воспроизводились;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `ce0e208a5208ce1375e5fcc551b8bf42ffc414cd` (F1 выполнен); Windows-only
+  `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (F1/F4 выполнены; docs-коммит `030456cc`); Windows-only
   `handover_tests.rs` не компилировался/не запускался;
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для
   `.desktop` сверено разрешение `Internet` (сеть; `Permissions=Internet`),
