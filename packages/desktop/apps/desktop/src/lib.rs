@@ -508,6 +508,8 @@ pub(crate) fn rune_app(spec: AppSpec<App>) -> rune::App<App> {
 /// Runs the native desktop application entrypoint.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_native() {
+    // Aurora OS: point XDG roots at the package's sandbox-visible folders before any dirs lookup.
+    crate::dirs::init_aurora_env();
     // Short-lived Windows self-trampoline for detached server spawning: exits before any runtime init.
     #[cfg(windows)]
     servers::sidecar::trampoline::run_if_asked();

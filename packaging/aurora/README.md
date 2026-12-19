@@ -6,7 +6,15 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`). Форк подключается config-патчем Cargo в игнорируемом
+  `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`) с `Permissions=Internet;UserDirs`,
+  встроенным `opencode-cli` 2.6.3 (локальный сервер), XDG-путями в
+  whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
+  `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
+  в форке Rune (ветка `aurora`, `baca8d1e`, 2026-12-19) добавлен Maliit IME через
+  peer-D-Bus (`crates/rune-dbus`, `crates/rune-window/.../maliit`) —
+  клавиатура Авроры работает при `ID=auroraos` и отсутствии
+  `zwp_text_input_manager_v3` (на эмуляторе проверены показ/скрытие, ввод,
+  Backspace). Форк подключается config-патчем Cargo в игнорируемом
   `.aurora-build/`, без правки `packages/desktop/Cargo.toml` и `Cargo.lock`;
 - **armv7hl** — реальные устройства Aurora 5.1/5.2 с 32-битным userspace:
   пока MVP-крейт `opencode/aurora` (`opencode-aurora-mvp`), cross-сборка
@@ -45,7 +53,7 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (локальный клон не обязателен; нужен
+  закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` 19 прямых git-зависимостей Rune (включая `rune-kit-core` и
     `rune-theme-opencode`) перенаправляются на форк через
@@ -60,6 +68,10 @@ packaging/aurora/
   для `libghostty-vt.a` (кэш `~/.cache/seer/ghostty-vt`). Холодная сборка в
   сессии 2026-12-19 заняла 8 мин 03 с (16 CPU, `AURORA_BUILD_JOBS=8`), после
   перехода на git-пин форка пересборка — 5 мин 56 с.
+- Для `x86_64` также нужен `node` (18+) и доступ к npm для
+  `packages/desktop/scripts/fetch-cli.mjs` (или готовый каталог в
+  `AURORA_CLI_DIR`/кэш `.aurora-build/opencode-cli`); в RPM попадает
+  `opencode-cli` 2.6.3 (~270 МБ, Bun single-file) и файл версии.
 - Для `armv7hl`: `cross` 0.2.5+ и Docker; образ
   `opencode/aurora/Dockerfile.armv7hl` собирается автоматически; в контейнере
   нужен доступ к GitHub/cargo-кэшу форка (`git` установлен в образе).
@@ -98,7 +110,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = 79bcdb16ec95a662943826f2fd2ac5a7f7746d03` для 19 прямых git-зависимостей Rune (включая
+       `rev = baca8d1e9e8b0517a011b0cd6df8d738d245b01e` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -144,7 +156,9 @@ cd packaging/aurora
 | `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` | target-каталог `opencode-desktop` (x86_64); относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` для x86_64-сборки (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64 |
-| `AURORA_RUNE_FORK_REV` | `ce0e208a…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_REV` | `baca8d1e…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64) |
+| `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli` | готовый каталог с `opencode-cli`/`opencode-cli.version` (опционально; иначе кэш или `fetch-cli.mjs`) |
 
 Полный цикл для эмулятора:
 
@@ -187,12 +201,20 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
 
 Для x86_64-сборки это реальный `opencode-desktop`: окно открывается как через
 `audb app launch` (RuntimeManager/firejail), так и тапом по иконке Home-экрана.
-Локальный сервер/`opencode-cli` в пакет не входит, поэтому live-режим без CLI
-показывает экран «Сервер OpenCode не найден» (ожидаемо); sidecar в firejail
-пишет `GET /api/plugin ... Operation not supported (os error 95)`. Без
-`RUNE_CPU_FIRST` на Авроре Rune сам выбирает CPU-only (F3), в журнале нет
-`rune: no GPU`/`needs the GPU`, в картах процесса нет
-`libvulkan`/`libEGL`/`libGLES`.
+В пакет входит локальный сервер `opencode-cli` 2.6.3:
+`/usr/libexec/ru.lifeteo.opencode/opencode-cli` (APM:
+`/opt/app/ru.lifeteo.opencode/<ver>/libexec/opencode-cli`) и
+`/usr/share/ru.lifeteo.opencode/opencode-cli.version` (APM:
+`.../data/opencode-cli.version`); desktop запускает его в песочнице, порт
+`127.0.0.1:49374`, `service.json` —
+`~/.local/share/ru.lifeteo/opencode/state/opencode/service.json`. XDG-корни
+на Авроре направлены в `~/.local/share/ru.lifeteo/opencode`,
+`~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode` (whitelisted
+Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и стандартные
+пользовательские каталоги (`~/Documents`, `~/Downloads`, `~/Public` и др.;
+произвольные подкаталоги `~` — нет). Без `RUNE_CPU_FIRST` на Авроре Rune сам
+выбирает CPU-only (F3), в журнале нет `rune: no GPU`/`needs the GPU`, в
+картах процесса нет `libvulkan`/`libEGL`/`libGLES`.
 
 Для armv7hl (MVP-ответвление) ожидаемые маркеры в журнале:
 
@@ -219,14 +241,22 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   «OpenCode (Rune) для ОС Аврора»), обязательная секция `[X-Application]` с
   `OrganizationName`/`ApplicationName` (`ru.lifeteo` + `opencode` = имя
   пакета), `[X-Aurora-Application] Orientation=Portrait`. В `.desktop`
-  указано `Permissions=Internet`: сверено с `aurora-docs` 5.2.0,
+  указано `Permissions=Internet;UserDirs`: сверено с `aurora-docs` 5.2.0,
   `doc/5.2.0/software_development/guidelines/rpm_requirements/desktop_requirements`
-  (раздел «Список разрешений»: `Internet` — использование подключения к
-  Интернету, профиль «Все»; `doc/5.2.0/software_development/reference/user_data`
-  — доступ к пользовательским каталогам даётся только через `Documents`/
-  `Downloads`/`UserDirs` и т. п.). Для сети/локального сервера добавлен
-  `Internet`; доступ к проектам/файлам пользователя (`UserDirs`/`Documents`)
-  — отдельная задача, пока не заявлялся.
+  (раздел «Список разрешений»: `Internet` — профиль «Все»; `UserDirs` —
+  профиль «Все»), `doc/5.2.0/software_development/guidelines/security_profiles`
+  (профиль `regular` допускает `UserDirs`) и
+  `doc/5.2.0/software_development/reference/user_data` (`UserDirs` покрывает
+  `~/Documents`, `~/Downloads`, `~/Public`, `~/Music`, `~/Pictures`,
+  `~/Videos`, но не произвольные подкаталоги `~`).
+- `doc/5.2.0/software_development/guidelines/rpm_requirements` §«Пути файлов»
+  — дополнительные исполняемые файлы допускаются в `/usr/libexec/<пакет>/*`,
+  прочие файлы — в `/usr/share/<пакет>/*`; `/usr/bin/opencode-cli` валидатор
+  отклонил (`Executable is in wrong location`), файл версии в
+  `/usr/libexec` — `bad executable format`. Итоговая раскладка
+  (`/usr/libexec/ru.lifeteo.opencode/opencode-cli`,
+  `/usr/share/ru.lifeteo.opencode/opencode-cli.version`) принята
+  `rpm-validator -p regular` (единственное warning — пустой rpath).
 - `doc/5.2.0/software_development/guidelines/rpm_requirements/spec_requirements`
   — преамбула spec: `Name`, `Version`, `Release`, `Summary`, `License`, `URL`,
   `Group`, без `Epoch`; иконки 86/108/128/172 в `/usr/share/icons/hicolor/*/apps/`,
@@ -250,6 +280,37 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   `-Wl,--export-dynamic` в `build.sh`, `build.rs` в MVP).
 
 ## Статус проверок
+
+### 2026-12-19 — `UserDirs`, XDG-пути песочницы и локальный сервер (Emulator)
+
+AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. Подробности —
+[`docs/aurora-desktop.md`](../../docs/aurora-desktop.md) §5b и
+`AURORA_HISTORY.md`.
+
+- `.desktop`: `Permissions=Internet;UserDirs`; при установке/запуске
+  `audb permission grant … --all-requested --disable-prompt` (диалог
+  отключён; без grant первый запуск показывает диалог разрешений).
+- XDG-корни на Авроре: `~/.local/share/ru.lifeteo/opencode`,
+  `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`
+  (state — `.../state`), sidecar получает те же значения; при
+  `RUNE_DIRS_ROOT` редирект не применяется. `packages/desktop` не зависит от
+  API форка Rune: `cargo check -p opencode-desktop --profile release-quick
+  --locked` с апстрим-пином — OK; `guardrails.sh` — 14/14.
+- x86_64 RPM: 221 155 396 байт (sha256
+  `c826a052c6ba61b597ace79d64d8cd79d9c832302340fc27c288d34ec2354512`),
+  подписан test regular, `rpm-validator -p regular` OK; `opencode-cli`
+  2.6.3 (269 670 576 байт) в `/usr/libexec/ru.lifeteo.opencode/` + версия в
+  `/usr/share/ru.lifeteo.opencode/`; после чистой установки
+  `installed/verified: true`.
+- На эмуляторе: `opencode-cli serve --service` слушает `127.0.0.1:49374`,
+  `service.json` в `state/opencode`, `GET /api/info` и `/api/plugin` → 200,
+  `/api/project` создаёт `~/Documents/Проект по умолчанию`; данные и проект
+  сохраняются после перезапуска; `VmRSS` desktop ≈ 158 МБ (17 потоков),
+  `opencode-cli` ≈ 350–460 МБ (11–12 потоков); Vulkan/EGL/GLES не загружены.
+- Ограничения: Bun CLI только x86_64 (armv7hl — MVP); staged-копия CLI
+  ~259 МБ в app data; `UserDirs` не открывает произвольные подкаталоги `~`;
+  `~/Downloads`/`Export logs`, copy/paste и первый диалог разрешений
+  интерактивно не проверялись.
 
 ### 2026-12-19 — реальный `opencode-desktop` на эмуляторе (Emulator)
 
@@ -302,7 +363,7 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   `cpu_first.needs_gpu`/`cpu_first.degraded_paint`, notes пусты, только
   `cpu.side`/`frame.first.cpu`.
 - Патч форка Rune F2/F3 (Compiled + Tested host; форк `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
+  ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
   `Waiting | Building` все `degradable` причины кроме `NativeSurface`
   (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend` и косметика)
   возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при
@@ -338,15 +399,15 @@ audb --device emulator logs -n 200      # stderr/stdout приложения в 
   RPM 100 126 369 байт (sha256
   `dea8b7770ace415f98c72f039aca8555061f620783c7b183273bf7dc9d74ae63`),
   сборка 5 мин 37 с, подпись/валидатор OK.
-- Ограничения/блокеры: для `.desktop` добавлено `Permissions=Internet`
-  (сверено с `aurora-docs` 5.2.0 после восстановления MCP); доступ к файлам
-  пользователя/`UserDirs` не заявлялся — отдельная задача; локальный
-  сервер/`opencode-cli` в пакет не входит, sidecar в firejail пишет
-  `GET /api/plugin ... Operation not supported (os error 95)`; F4 на
-  эмуляторе закрыт, но live-диалог «Сервер OpenCode не найден» на 360 pt
-  имеет overflow текста третьей кнопки (UI opencode), copy/paste в UI не
-  проверен (probe подтвердил `set_selection` и запрос data source), статусбар
-  скрыт (`STATUSBAR_VISIBLE=false`, показ потребует safe-area отступа);
+- Ограничения/блокеры (на момент F4; `UserDirs` и локальный сервер закрыты
+  в разделе §5b): для `.desktop` добавлено `Permissions=Internet`; доступ к
+  файлам пользователя/`UserDirs` и локальный сервер/`opencode-cli` тогда не
+  входили в пакет (sidecar в firejail писал `GET /api/plugin ... Operation
+  not supported (os error 95)`); F4 на эмуляторе закрыт, но live-диалог
+  «Сервер OpenCode не найден» на 360 pt имеет overflow текста третьей кнопки
+  (UI opencode), copy/paste в UI не проверен (probe подтвердил `set_selection`
+  и запрос data source), статусбар скрыт (`STATUSBAR_VISIBLE=false`, показ
+  потребует safe-area отступа);
   реальные триггеры `Effect`/`ElementShader`/`SlugText`
   в UI на эмуляторе не воспроизведены; Windows-only тест обновлён, но не
   компилировался/не запускался; armv7hl-реальный `opencode-desktop` не
@@ -418,8 +479,9 @@ android-подобный armv7hl userspace, ядро aarch64, glibc 2.38)** — 
 - Исправлено: спекулятивный GPU-prewarm на Авроре (`warm.rs`), учёт
   Aurora-дефолта в `warn_missing_cpu_boot`, независимость `dispatch_env_tests`
   от ОС хоста, нормализация относительного `AURORA_DESKTOP_TARGET_DIR`.
-- Открыто/блокеры: `Permissions=Internet` добавлен и сверен с `aurora-docs`
-  (доступ к файлам/`UserDirs` — отдельная задача); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
+- Открыто/блокеры (историческое состояние на момент F4): `Permissions=Internet`
+  добавлен и сверен с `aurora-docs`; доступ к файлам/`UserDirs` и локальный
+  сервер/`opencode-cli` закрыты в §5b (2026-12-19); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
   воспроизведены; Windows-only `win32/handover_tests.rs` не
   компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк;
   стилистическая заметка к `trim_matches` (clippy новых замечаний не дал);

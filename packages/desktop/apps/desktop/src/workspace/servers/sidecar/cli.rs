@@ -401,6 +401,10 @@ fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
     if let Some(prefix) = exe_dir.parent() {
         if let Some(stem) = exe.file_stem().and_then(|s| s.to_str()) {
             candidates.push(prefix.join("share").join(stem).join(name));
+            candidates.push(prefix.join("libexec").join(stem).join(name));
+        }
+        if crate::dirs::running_on_aurora() {
+            candidates.push(prefix.join("libexec").join(name));
         }
         if build_channel() == "stable" {
             candidates.push(prefix.join("share").join("opencode").join(name));
@@ -413,9 +417,14 @@ fn find_bundled_cli(isolated: bool) -> Option<PathBuf> {
 }
 
 fn read_bundled_version_file(bundled: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(bundled.parent()?.join("opencode-cli.version")).ok()?;
-    let trimmed = text.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    let parent = bundled.parent()?;
+    let mut text = std::fs::read_to_string(parent.join("opencode-cli.version")).ok();
+    if text.is_none() {
+        // Aurora APM relocates `/usr/share/<package>/...` beside `<prefix>/libexec/...` as `<prefix>/data/...`.
+        text = parent.parent().and_then(|prefix| std::fs::read_to_string(prefix.join("data").join("opencode-cli.version")).ok());
+    }
+    let trimmed = text?.trim().to_owned();
+    (!trimmed.is_empty()).then_some(trimmed)
 }
 
 fn bundled_version(bundled: &Path) -> Result<String, String> {

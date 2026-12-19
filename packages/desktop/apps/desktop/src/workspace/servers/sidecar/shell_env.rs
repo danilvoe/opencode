@@ -63,6 +63,7 @@ pub(super) fn service_env(isolated: bool) -> BTreeMap<String, String> {
     if let Some(shell_env) = SHELL_ENV.get_or_init(load_unix_shell_env) {
         apply_unix_shell_env(&mut env, shell_env);
     }
+    crate::dirs::apply_aurora_child_env(&mut env);
     apply_service_overrides(&mut env, isolated);
     env
 }
@@ -76,6 +77,7 @@ pub(super) fn cached_service_env(isolated: bool) -> BTreeMap<String, String> {
     if let Some(Some(shell_env)) = SHELL_ENV.get() {
         apply_unix_shell_env(&mut env, shell_env);
     }
+    crate::dirs::apply_aurora_child_env(&mut env);
     apply_service_overrides(&mut env, isolated);
     env
 }
@@ -116,6 +118,7 @@ pub(super) fn login_env() -> Option<BTreeMap<String, String>> {
         for (k, v) in shell_env {
             env.insert(k.clone(), v.clone());
         }
+        crate::dirs::apply_aurora_child_env(&mut env);
         Some(env)
     }
     #[cfg(not(unix))]
@@ -181,10 +184,13 @@ pub(super) fn saved_service_env(
     let mut saved = serde_json::from_str::<SavedServiceConfig>(&text).ok()?.env?;
     // Like the CLI, keep the state directory Desktop looks in: a saved one would move the
     // registration away from it.
+    let lock_xdg = crate::dirs::aurora_xdg_locked();
     saved.retain(|k, _| {
         !k.is_empty()
             && if cfg!(windows) {
                 !k.eq_ignore_ascii_case("XDG_STATE_HOME")
+            } else if lock_xdg {
+                !matches!(k.as_str(), "XDG_STATE_HOME" | "XDG_DATA_HOME" | "XDG_CONFIG_HOME" | "XDG_CACHE_HOME")
             } else {
                 k != "XDG_STATE_HOME"
             }

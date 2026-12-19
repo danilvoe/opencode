@@ -645,7 +645,16 @@ fn no_server_home(s: &App, p: &Pal) -> El {
                 ),
         )
         .children(local.then_some(cmd_row))
-        .child(row().w_full().gap(8.0).center_y().child(retry).children(add_server).children(disable_local));
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .flex_wrap()
+                .center_y()
+                .child(retry)
+                .children(add_server)
+                .children(disable_local),
+        );
 
     // `connect-server`: a plain `overflow: auto` box's bar (`servers/connect/screen.css:5-7`).
     session_view::scroller::scroller("home").build::<App>(p, col().grow(1.0).w_full().clip_soft(0.0), col().key("home-content").w_full().center().px(24.0).pt(96.0).child(card))
@@ -684,7 +693,7 @@ fn no_servers_connected_home(p: &Pal) -> El {
                 .child(text(t!("rune.home.noServers.title")).font(H2).color(p.text))
                 .child(text(desc).font(PROMPT).color(p.muted).wrap()),
         )
-        .child(row().w_full().gap(8.0).center_y().child(add).child(enable));
+        .child(row().w_full().gap(8.0).flex_wrap().center_y().child(add).child(enable));
     session_view::scroller::scroller("home").build::<App>(p, col().grow(1.0).w_full().clip_soft(0.0), col().key("home-content").w_full().center().px(24.0).pt(96.0).child(card))
 }
 

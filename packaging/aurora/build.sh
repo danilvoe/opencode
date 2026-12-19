@@ -2,7 +2,7 @@
 # Сборка приложения OpenCode (Rune) для ОС Аврора и RPM:
 #   x86_64 — эмулятор AuroraOS-5.2.0.180: реальный opencode-desktop
 #            (packages/desktop) с форком Rune https://github.com/danilvoe/rune.git
-#            (ветка aurora, ревизия 79bcdb16ec95a662943826f2fd2ac5a7f7746d03) через config-патч Cargo;
+#            (ветка aurora, ревизия baca8d1e9e8b0517a011b0cd6df8d738d245b01e) через config-патч Cargo;
 #   armv7hl — устройства Aurora 5.1/5.2 (MVK-T2101 и др., 32-битный userspace):
 #            пока MVP-крейт opencode/aurora (cross build).
 #
@@ -32,7 +32,11 @@
 #   AURORA_BUILD_JOBS  число параллельных задач cargo (по умолчанию 8)
 #   AURORA_RUNE_FORK_URL  URL форка Rune (по умолчанию https://github.com/danilvoe/rune.git)
 #   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
-#                   (по умолчанию 79bcdb16ec95a662943826f2fd2ac5a7f7746d03)
+#                   (по умолчанию baca8d1e9e8b0517a011b0cd6df8d738d245b01e)
+#   AURORA_CLI_VERSION  версия встроенного opencode-cli для x86_64
+#                   (по умолчанию из opencode/packages/cli/package.json)
+#   AURORA_CLI_DIR  готовый каталог с opencode-cli/opencode-cli.version
+#                   (опционально; по умолчанию $AURORA_BUILD_DIR/opencode-cli)
 #
 # Содержимое ключей и сертификатов не печатается.
 
@@ -47,7 +51,7 @@ APP_DIR="$OPENCODE_ROOT/aurora"
 DESKTOP_DIR="$OPENCODE_ROOT/packages/desktop"
 RUNE_FORK_URL="${AURORA_RUNE_FORK_URL:-https://github.com/danilvoe/rune.git}"
 RUNE_FORK_BRANCH="aurora"
-RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-79bcdb16ec95a662943826f2fd2ac5a7f7746d03}"
+RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-baca8d1e9e8b0517a011b0cd6df8d738d245b01e}"
 AURORA_BUILD_DIR="$ROOT/.aurora-build"
 DESKTOP_TARGET_DIR="${AURORA_DESKTOP_TARGET_DIR:-$APP_DIR/target-desktop}"
 BUILD_JOBS="${AURORA_BUILD_JOBS:-8}"
@@ -207,12 +211,76 @@ check_max_version GLIBC "$glibc_versions" 2.38
 check_max_version GLIBCXX "$glibcxx_versions" 3.4.30
 readelf -Ws "$BIN" | grep -E ' main$' | head -n 3 || true
 
+if [ "$ARCH" = "x86_64" ]; then
+    # Встроенный opencode-cli (Bun single-file executable): payload в конце ELF,
+    # поэтому strip для него запрещён (как в upstream package-linux.sh).
+    CLI_PACKAGE_JSON="$OPENCODE_ROOT/packages/cli/package.json"
+    if [ -z "${AURORA_CLI_VERSION:-}" ]; then
+        [ -f "$CLI_PACKAGE_JSON" ] || die "не найден $CLI_PACKAGE_JSON для определения версии CLI (задайте AURORA_CLI_VERSION)"
+        AURORA_CLI_VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CLI_PACKAGE_JSON" | head -n1)"
+    fi
+    [ -n "$AURORA_CLI_VERSION" ] || die "не удалось определить AURORA_CLI_VERSION из $CLI_PACKAGE_JSON"
+    cli_default_dir="$AURORA_BUILD_DIR/opencode-cli"
+    cli_dir="$cli_default_dir"
+    cli_ready=0
+    if [ -n "${AURORA_CLI_DIR:-}" ]; then
+        if [ -s "$AURORA_CLI_DIR/opencode-cli" ] && [ -x "$AURORA_CLI_DIR/opencode-cli" ]; then
+            cli_dir="$AURORA_CLI_DIR"
+            cli_ready=1
+            echo "==> opencode-cli: используем $cli_dir/opencode-cli"
+        else
+            echo "==> opencode-cli: в AURORA_CLI_DIR=$AURORA_CLI_DIR нет готового opencode-cli, используем $cli_default_dir"
+        fi
+    fi
+    if [ "$cli_ready" = "0" ]; then
+        cli_cached_version=""
+        if [ -f "$cli_default_dir/opencode-cli.version" ]; then
+            cli_cached_version="$(tr -d '[:space:]' < "$cli_default_dir/opencode-cli.version")"
+        fi
+        if [ -s "$cli_default_dir/opencode-cli" ] && [ -x "$cli_default_dir/opencode-cli" ] && [ "$cli_cached_version" = "$AURORA_CLI_VERSION" ]; then
+            cli_dir="$cli_default_dir"
+            cli_ready=1
+            echo "==> opencode-cli: кэш $cli_dir уже содержит $AURORA_CLI_VERSION"
+        fi
+    fi
+    if [ "$cli_ready" = "0" ]; then
+        command -v node >/dev/null || die "node не найден в PATH: нужен для scripts/fetch-cli.mjs (версия CLI $AURORA_CLI_VERSION); положите готовый opencode-cli в AURORA_CLI_DIR или $cli_default_dir"
+        [ -f "$DESKTOP_DIR/scripts/fetch-cli.mjs" ] || die "не найден $DESKTOP_DIR/scripts/fetch-cli.mjs"
+        echo "==> opencode-cli: загрузка $AURORA_CLI_VERSION в $cli_default_dir"
+        node "$DESKTOP_DIR/scripts/fetch-cli.mjs" --target linux-x64 --dest "$cli_default_dir" --version "$AURORA_CLI_VERSION" || die "не удалось получить opencode-cli версии $AURORA_CLI_VERSION (fetch-cli.mjs)"
+        cli_dir="$cli_default_dir"
+    fi
+    [ -s "$cli_dir/opencode-cli" ] || die "opencode-cli пуст или отсутствует: $cli_dir/opencode-cli"
+    [ -x "$cli_dir/opencode-cli" ] || die "opencode-cli не исполняемый: $cli_dir/opencode-cli"
+    install -m 0755 "$cli_dir/opencode-cli" "$ROOT/bin/$ARCH/opencode-cli"
+    printf '%s\n' "$AURORA_CLI_VERSION" > "$ROOT/bin/$ARCH/opencode-cli.version"
+    chmod 0644 "$ROOT/bin/$ARCH/opencode-cli.version"
+    CLI_BIN="$ROOT/bin/$ARCH/opencode-cli"
+    cli_ver_out="$("$CLI_BIN" --version 2>&1 | head -n1 | tr -d '\r' || true)"
+    case " $cli_ver_out " in
+        *" v${AURORA_CLI_VERSION} "*) ;;
+        *) die "opencode-cli --version: ожидается 'opencode v$AURORA_CLI_VERSION', получено: $cli_ver_out" ;;
+    esac
+    echo "==> opencode-cli: $CLI_BIN ($(stat -c%s "$CLI_BIN") байт, версия $AURORA_CLI_VERSION)"
+    cli_glibc_versions="$(readelf --version-info "$CLI_BIN" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -u || true)"
+    check_max_version GLIBC "$cli_glibc_versions" 2.38
+
+    # opencode-desktop стрипаем отдельно до rpmbuild (как upstream package-linux.sh
+    # с --export-dynamic): экспортированный main в .dynsym должен сохраниться.
+    command -v strip >/dev/null || die "strip не найден в PATH (binutils)"
+    strip --strip-unneeded "$BIN"
+    readelf -Ws "$BIN" | grep -E ' main$' >/dev/null || die "после strip у $BIN пропал экспортированный символ main"
+    echo "==> после strip: $BIN ($(stat -c%s "$BIN") байт), main экспортирован"
+fi
+
 echo "==> rpmbuild (Platform SDK, $ARCH)"
 rm -rf "$ROOT/.rpmbuild" "$ROOT/.rpmtmp"
 mkdir -p "$ROOT/.rpmtmp"
 
 # Пустые хуки безопасны для всех архитектур; vendor запрещён валидатором;
 # __os_install_post повторяет штатную цепочку PSDK (compress/strip/note).
+# Для x86_64 __strip заменён на /bin/true: opencode-cli (Bun single-file)
+# нельзя стрипать (payload в конце ELF), а opencode-desktop уже stripped выше.
 # Для armv7hl хост-команда strip не понимает ARM-ELF и печатает предупреждение
 # "Unable to recognise the format", но бинарник уже stripped профилем cargo
 # (strip = true), поэтому на содержимое RPM это не влияет.
@@ -220,6 +288,9 @@ RPM_MACROS=(--define "__spec_install_custom_pre %{nil}"
             --define "__spec_check_custom_pre %{nil}"
             --define "vendor %{nil}"
             --define "__os_install_post %{_rpmconfigdir}/brp-compress %{?_prefix}; %{_rpmconfigdir}/brp-strip %{__strip}; %{_rpmconfigdir}/brp-strip-static-archive %{__strip}; %{_rpmconfigdir}/brp-strip-comment-note %{__strip} %{__objdump}")
+if [ "$ARCH" = "x86_64" ]; then
+    RPM_MACROS+=(--define "__strip /bin/true")
+fi
 
 LD_LIBRARY_PATH="$libpath" RPM_CONFIGDIR="$rpm_configdir" \
     "$psdk_rpmbuild" -bb \

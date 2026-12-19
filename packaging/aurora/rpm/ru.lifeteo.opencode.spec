@@ -3,7 +3,9 @@
 #
 # Бинарник собирается заранее (x86_64 — opencode-desktop из packages/desktop
 # с локальным форком Rune; armv7hl — MVP-крейт opencode/aurora) и копируется
-# build.sh в bin/<arch>/ru.lifeteo.opencode.
+# build.sh в bin/<arch>/ru.lifeteo.opencode. Для x86_64 в пакет также входит
+# встроенный opencode-cli (bin/x86_64/opencode-cli): валидатор разрешает
+# дополнительные исполняемые файлы только в /usr/libexec/<пакет>/.
 # Каталог /usr/bin пакет не содержит: валидатор
 # запрещает прямое владение им, в %files указан только сам файл.
 #
@@ -38,6 +40,12 @@ opencode-desktop, на armv7hl-устройствах Aurora 5.1/5.2 — MVP-с�
 rm -rf %{buildroot}
 install -d %{buildroot}%{_bindir}
 install -m 0755 %{aurora_root}/bin/%{_target_cpu}/%{name} %{buildroot}%{_bindir}/%{name}
+%if "%{_target_cpu}" == "x86_64"
+install -d %{buildroot}%{_libexecdir}/%{name}
+install -m 0755 %{aurora_root}/bin/%{_target_cpu}/opencode-cli %{buildroot}%{_libexecdir}/%{name}/opencode-cli
+install -d %{buildroot}%{_datadir}/%{name}
+install -m 0644 %{aurora_root}/bin/%{_target_cpu}/opencode-cli.version %{buildroot}%{_datadir}/%{name}/opencode-cli.version
+%endif
 
 install -d %{buildroot}%{_datadir}/applications
 install -m 0644 %{aurora_root}/rpm/%{name}.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop
@@ -50,7 +58,13 @@ done
 %files
 %defattr(-,root,root,-)
 %{_bindir}/%{name}
+%if "%{_target_cpu}" == "x86_64"
+%{_libexecdir}/%{name}/opencode-cli
+%endif
 %defattr(644,root,root,-)
+%if "%{_target_cpu}" == "x86_64"
+%{_datadir}/%{name}/opencode-cli.version
+%endif
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/86x86/apps/%{name}.png
 %{_datadir}/icons/hicolor/108x108/apps/%{name}.png

@@ -2,17 +2,23 @@
 
 Обновлено: 2026-12-19. Рабочая ветка — `avrora` в `opencode/`.
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
-в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit,
-файловые разрешения, локальный сервер и реальные триггеры NeedsGpu):
-реальный `opencode-desktop` собран из `packages/desktop` и проверен на
-эмуляторе AuroraOS-5.2.0.180 (x86_64), NeedsGpu-скан сцен выполнен, форк
-Rune дополнен F2/F3/F4 (окно 720×1600, UI 2×, `qt_surface_extension`); форк
+в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit на
+устройстве, реальные триггеры NeedsGpu, copy/paste и UI draft-композера):
+реальный `opencode-desktop` собран из
+`packages/desktop` и проверен на эмуляторе AuroraOS-5.2.0.180 (x86_64),
+NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
+UI 2×, `qt_surface_extension`); 2026-12-19 добавлены `Permissions=
+Internet;UserDirs`, перенаправление XDG-путей в whitelisted-каталоги
+песочницы и встроенный `opencode-cli` 2.6.3 (локальный сервер в live-режиме
+на эмуляторе), F5 Maliit IME (форк `baca8d1e`, сборка/проверка
+на эмуляторе), `Export logs` в `~/Downloads` и перенос кнопок no-server; форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`
-(F1/F4 выполнены; Compiled + Tested host; `avrora` запушена в `origin`,
-`aurora` — в форк; docs-коммит `030456cc`).
-Устройство в
-сессии 2026-12-19 не проверялось; подробности — `AURORA_HISTORY.md`,
+ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`
+(F1–F5 выполнены; Compiled + Tested host; `avrora` запушена в `origin`,
+`aurora` — в форк; docs-коммит `868ca7c5`).
+Устройство в сессии 2026-12-19 не проверялось: попытка подключить
+TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP устройство не
+отвечало на ARP/ICMP, SSH был недоступен; подробности — `AURORA_HISTORY.md`,
 `docs/aurora-desktop.md`.
 
 ## Цель этапа M0 (спайк)
@@ -77,12 +83,13 @@ Rune дополнен F2/F3/F4 (окно 720×1600, UI 2×, `qt_surface_extensio
 **Текущий прогресс:** M1 в объёме эмулятора x86_64 закрыт — сборка
 `opencode-desktop`, NeedsGpu-скан 367 сцен, F1 (форк/ветка/пин), F2/F3
 (CPU-деградация + Aurora Auto→Only и prewarm), F4 (окно 720×1600, UI 2×,
-`qt_surface_extension`, in-window меню/ввод), `Permissions=Internet`,
-RPM/подпись/валидация, запуск через RuntimeManager/иконку. Открыто: доступ к
-файлам (`UserDirs`/проекты), локальный сервер/`opencode-cli`/sidecar,
-реальные триггеры `Effect`/`ElementShader`/`SlugText`, copy/paste в UI
-(F4-остаток), F5 (Maliit), F6 (armv7hl/aarch64/устройство/Windows-тест),
-F7 (гигиена).
+`qt_surface_extension`, in-window меню/ввод), F5 Maliit IME,
+`Permissions=Internet;UserDirs`, XDG-пути песочницы, встроенный
+`opencode-cli` 2.6.3/локальный сервер, `Export logs`, RPM/подпись/валидация,
+запуск через RuntimeManager/иконку. Открыто: реальные триггеры
+`Effect`/`ElementShader`/`SlugText`, copy/paste в UI, prompt-текст
+draft-композера opencode (существующая проблема UI), F6
+(armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
@@ -185,6 +192,49 @@ F7 (гигиена).
       устройство 5.1.6/armv7hl/TrustPhone не проверялось; если
       `wl_output.scale>=2`, 2× text scale и scale окна перемножатся.
 
+- [x] **Доступ к пользовательским каталогам и локальный сервер (Emulator
+      x86_64, 2026-12-19):** `.desktop` получил `Permissions=Internet;UserDirs`
+      (сверено с `aurora-docs` 5.2.0: `desktop_requirements`, `user_data`,
+      `security_profiles`); XDG-корни на Авроре направлены в whitelisted
+      `~/.local/share/ru.lifeteo/opencode`, `~/.config/ru.lifeteo/opencode`,
+      `~/.cache/ru.lifeteo/opencode` (state — `.../state`), sidecar получает
+      те же корни; в x86_64 RPM встроен `opencode-cli` 2.6.3 в
+      `/usr/libexec/ru.lifeteo.opencode/` + версия в
+      `/usr/share/ru.lifeteo.opencode/` (валидатор не пускает второй
+      исполняемый файл в `/usr/bin`). На эмуляторе: `/api/plugin` → 200,
+      `/api/project` создаёт `~/Documents/Проект по умолчанию`, данные и
+      проект сохраняются после перезапуска; desktop `VmRSS` ≈ 155–160 МБ,
+      `opencode-cli` ≈ 350–460 МБ; staged-копия CLI ~259 МБ в app data.
+      Ограничения: Bun CLI только x86_64; `UserDirs` не открывает
+      произвольные подкаталоги `~`; устройство не проверялось.
+
+- [x] **F5 — Maliit IME и `Export logs` (Emulator x86_64, 2026-12-19):** в
+      форке Rune (`rune-aurora`, ветка `aurora`, коммит `baca8d1e`; запушен)
+      добавлены
+      `rune-dbus::Connection::connect_peer_address` и Maliit-мост в
+      `rune-window`: при `running_on_aurora() && text_input_manager.is_none()`
+      ленивый поток `rune-maliit-ime` подключается к peer-D-Bus Maliit
+      (адрес через session bus `org.maliit.server` либо напрямую
+      `$XDG_RUNTIME_DIR/maliit-server/dbus-socket`), экспортирует
+      `/com/meego/inputmethod/inputcontext` и маппит
+      `activateContext`/`updateWidgetInformation`/`showInputMethod`/
+      `hideInputMethod`/`reset`, `commitString`/`updatePreedit`/`keyEvent`
+      в `WindowEvent::Ime`/`KeyboardInput`; явная машина состояний, pollable
+      wake-каналы, тесты 129 passed в `rune-window`, 36 в `rune-dbus`, clippy
+      чист; `cargo check` для wayland-core/wayland/без фич/x11 OK. На
+      эмуляторе: клавиатура показывается/скрывается по фокусу, ввод
+      `audb text "abc"` визуально появляется в поиске проектов, Backspace
+      (`keyEvent`) удаляет символ; `Help → Экспортировать журналы…` пишет
+      `~/Downloads/opencode-debug-…zip` с диагностикой и показывает тост;
+      `.flex_wrap()` добавлен строкам кнопок no-server в `home.rs`.
+      Ограничения/открыто: TrustPhone T1 (5.2) по USB не подключился
+      (ARP/SSH не отвечали), устройства 5.1.6/5.2 не проверены; форк
+      закоммичен `baca8d1e` (docs-коммит `868ca7c5`) и запушен, пин обновлён
+      на `baca8d1e…`; в draft-композере opencode текст prompt-поля не
+      отрисовывается (существующая проблема UI, модель/каретка обновляются);
+      `reveal` кнопки `Export logs` и перенос кнопок no-server визуально не
+      проверены.
+
 ## Стратегия деградации эффектов и минимальных правок opencode
 
 Решение (2026-12-18): **деградацию GPU-эффектов делать в форке Rune**
@@ -230,27 +280,43 @@ F7 (гигиена).
 
 Выполнено 2026-12-19 и не требует действий в этом списке: **F1** — форк
 [danilvoe/rune](https://github.com/danilvoe/rune.git), ветка `aurora`,
-закреплённая ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` в
-`opencode/aurora/Cargo.toml` и `packaging/aurora/build.sh`; **F2/F3/F4** — в
-ветке `aurora`; `Permissions=Internet` сверено с `aurora-docs` 5.2.0.
+закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+`packaging/aurora/build.sh`; **F2/F3/F4/F5** — в ветке `aurora` (F5 —
+коммит `baca8d1e`, docs-коммит `868ca7c5`, запушены);
+`Permissions=Internet;UserDirs` сверено с `aurora-docs` 5.2.0 (включая
+`security_profiles`/`user_data`).
 
-1. **Permissions (частично):** `Permissions=Internet` добавлен и сверен с
-   `aurora-docs` 5.2.0 (`desktop_requirements`, `user_data`) после
-   восстановления MCP; остаётся решить доступ к проектам/пользовательским
-   каталогам (`UserDirs`/`Documents`/`Downloads`) и проверить его в песочнице.
-2. **Локальный сервер/`opencode-cli`/сеть в пакете:** решить, входит ли
-   локальный сервер/CLI/sidecar в RPM и как он работает в firejail (сейчас
-   sidecar пишет `GET /api/plugin ... Operation not supported (os error 95)`,
-   live-режим показывает «Сервер OpenCode не найден»).
+1. **Permissions (закрыто для эмулятора x86_64):** `Permissions=Internet;UserDirs`
+   добавлен и сверен с `aurora-docs` 5.2.0 (`desktop_requirements`,
+   `user_data`, `security_profiles`); в песочнице доступны `~/Documents`,
+   `~/Downloads`, `~/Public` и др. (`mountinfo` rw-bind, проект в
+   `~/Documents/Проект по умолчанию` создаётся). Открыто: проверка на
+   устройстве 5.1.6/armv7hl/TrustPhone; произвольные подкаталоги `~`
+   (вне стандартных пользовательских каталогов) песочницей не открываются.
+2. **Локальный сервер/`opencode-cli` (закрыто для эмулятора x86_64):**
+   `opencode-cli` 2.6.3 (`fetch-cli.mjs`) входит в x86_64 RPM
+   (`/usr/libexec/ru.lifeteo.opencode/opencode-cli`, версия в
+   `/usr/share/.../opencode-cli.version`) и запускается desktop в песочнице
+   (`service.json` в `state/opencode`, порт 49374, `/api/info`/`/api/plugin`
+   200). Открыто: Bun CLI не собирается для armv7hl (ветка остаётся MVP);
+   staged-копия ~259 МБ в app data и суммарный RSS desktop+CLI ~0,5 ГБ;
+   проверить `noexec`/IMA staged-копии на устройстве.
 3. **F4 — остатки (эмулятор закрыт 2026-12-19):** проверка на устройстве
    5.1.6/armv7hl/TrustPhone (высота статусбара/safe-area, `theme_pixel_ratio`),
    copy/paste в UI opencode (probe подтвердил `wl_data_device.set_selection`),
-   overflow-текст кнопки в live-диалоге на 360 pt (UI opencode),
    `BACKGROUND_VISIBLE`/`set_window_flags` и вторые/transient-окна на
-   `wl_shell` (сейчас все окна на Авроре во весь экран).
-4. **F5 — Maliit IME:** мост на D-Bus Maliit (экранная клавиатура;
-   `zwp_text_input_v3` на Авроре нет), сверка с `aurora-docs` и проверка на
-   эмуляторе/устройстве.
+   `wl_shell` (сейчас все окна на Авроре во весь экран); overflow-текст
+   третьей кнопки no-server исправлен `.flex_wrap()` в `home.rs` (визуально
+   не перепроверялся).
+4. **F5 — Maliit IME (закрыто для эмулятора x86_64 2026-12-19):** мост на
+   peer-D-Bus Maliit реализован в форке Rune (коммит `baca8d1e`, запушен;
+   docs-коммит `868ca7c5`), пин обновлён на `baca8d1e…`, проверен на
+   эмуляторе (клавиатура, ввод, Backspace, скрытие по фокусу). Открыто:
+   проверка на TrustPhone T1/5.2.2, MVK-T2101/5.1.6/armv7hl и других
+   песочницах; preedit/замена диапазонов Maliit (не наблюдались) и
+   `imInitiatedHide`/`activationLostEvent` на реальном устройстве;
+   prompt-текст draft-композера opencode не отрисовывается (существующая
+   проблема UI, не Maliit).
 5. **F6 — другие платформы и проверки:** armv7hl-реальный
    `opencode-desktop` (сейчас armv7hl собирает MVP-крейт), aarch64
    (TrustPhone T1, Aurora 5.2.2), sysroot Platform SDK; измерить CPU/память
@@ -262,15 +328,23 @@ F7 (гигиена).
 ## Блокеры/риски
 
 - **MCP `aurora-docs` в сессии 2026-12-19** периодически истекал, затем
-  восстановлен; список разрешений `.desktop` сверен: добавлено `Internet`
-  (сеть; локальный сервер/провайдеры). Доступ к пользовательским файлам
-  (проекты) и `UserDirs`/`Documents` — отдельная задача.
-- Локальный сервер/`opencode-cli` в пакет не входит; sidecar в firejail
-  пишет `GET /api/plugin ... Operation not supported (os error 95)`;
-  live-режим без сервера недоступен.
+  восстановлен; сверены `Internet`/`UserDirs` (`desktop_requirements`,
+  `user_data`, `security_profiles`), пути `/usr/libexec/<пакет>/*`
+  (`rpm_requirements`, `rpm_validator`) — версия 5.2.0.
+- **Локальный сервер/`opencode-cli` (x86_64):** Bun CLI 2.6.3 входит в
+  x86_64 RPM и работает в firejail (порт 49374, `/api/plugin` 200,
+  `service.json` в `~/.local/share/ru.lifeteo/opencode/state/opencode`,
+  данные/проект сохраняются). Ограничения: для armv7hl Bun CLI не
+  собирается; staged-копия ~259 МБ в app data; суммарный RSS desktop+CLI
+  ~0,5 ГБ (бюджет памяти Rune ~200 МБ относится к desktop без Bun-сервера);
+  устройство не проверялось.
+- **Доступ к файлам:** `UserDirs` покрывает стандартные каталоги
+  (`~/Documents`, `~/Downloads`, `~/Public`, `~/Music`, `~/Pictures`,
+  `~/Videos`); произвольные подкаталоги `~` (например, `~/code`) песочницей
+  не открываются. На устройстве не проверялось.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `79bcdb16ec95a662943826f2fd2ac5a7f7746d03` (F1/F4
-  выполнены; docs-коммит `030456cc`).
+  ветка `aurora`, ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (F1–F5 выполнены; docs-коммит
+  `868ca7c5`).
 - F2/F3 проверены unit-тестами Rune (host) и существующими degraded-render
   тестами; реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI на
   эмуляторе не воспроизведены. Windows-тест обновлён, но не прогонялся.
@@ -281,13 +355,19 @@ F7 (гигиена).
   пересмотр 2× text scale при будущем `wl_output.scale>=2`.
 - armv7hl-реальный `opencode-desktop` не собирался (packaging armv7hl пока
   MVP); aarch64 (TrustPhone T1) не проверялся; в сессии 2026-12-19 реальное
-  устройство не проверялось.
-- Maliit IME в Rune отсутствует — без отдельного моста экранная клавиатура
-  не появится.
+  устройство не проверялось: TrustPhone T1 по USB получил DHCP, но не
+  отвечал на ARP/ICMP, SSH недоступен.
+- F5 Maliit IME: форк закоммичен `baca8d1e` и запушен (docs-коммит
+  `868ca7c5`), пин обновлён на `baca8d1e…` в `opencode/aurora/Cargo.toml`/
+  `Cargo.lock` и `packaging/aurora/build.sh`. На устройстве протокол Maliit и
+  песочница не проверялись; в draft-вьюхе opencode prompt-поле не
+  отрисовывается (модель/каретка обновляются) — отдельная задача UI;
+  `Export logs` reveal и перенос кнопок no-server визуально не проверены.
 - Замечания ревью 2026-12-19 (зафиксированы): исправлены prewarm GPU на
   Авроре, `warn_missing_cpu_boot`, `dispatch_env_tests`, относительный
-  `AURORA_DESKTOP_TARGET_DIR`; `Permissions=Internet` добавлен и сверен с
-  `aurora-docs` 5.2.0 (доступ к файлам/`UserDirs` — отдельно), открыты реальные
+  `AURORA_DESKTOP_TARGET_DIR`; `Permissions=Internet;UserDirs`, локальный
+  сервер/`opencode-cli` 2.6.3 и XDG-пути песочницы закрыты на эмуляторе
+  2026-12-19 (§5b `docs/aurora-desktop.md`); открыты реальные
   триггеры `Effect`/`ElementShader`/`SlugText`, Windows-only тест
   `win32/handover_tests.rs`, лимит `cpu_first_tests.rs` (997/1000 строк —
   новые тесты выносить), стилистическая заметка к `trim_matches` (clippy чист).

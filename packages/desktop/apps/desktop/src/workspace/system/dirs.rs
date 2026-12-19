@@ -12,6 +12,10 @@
 //! so the two apps never share files. `RUNE_DIRS_ROOT=<root>` moves every folder this app writes
 //! under `<root>` for an isolated run.
 //!
+//! On Aurora OS the Sailjail sandbox keeps only the package's whitelisted folders, so the XDG
+//! roots point at `$HOME/.../ru.lifeteo/opencode` (`init_aurora_env`), and the sidecar inherits
+//! the same roots (`apply_aurora_child_env`).
+//!
 //! A debug build keeps its own folders, `rune-opencode.debug` in place of `rune-opencode`, unless
 //! `RUNE_DIRS_ROOT` places them: a development or harness run never reads or writes the profile a
 //! release build keeps, as OpenCode Desktop's unpackaged runs keep `ai.opencode.desktop.dev`
@@ -23,6 +27,7 @@
 //! (apps of their own beside dev's, as OpenCode Desktop's Dev, Beta and production apps are);
 //! dev keeps `rune-opencode`. The browser engine's folder stays shared.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -32,6 +37,106 @@ use crate::App;
 
 const APP_ID: &str = "rune-opencode";
 const DEBUG_APP_ID: &str = "rune-opencode.debug";
+
+/// Whether `/etc/os-release` declares Aurora OS (`ID=auroraos`).
+#[cfg(target_os = "linux")]
+fn aurora_os_release(content: &str) -> bool {
+    content.lines().any(|line| {
+        let Some((key, value)) = line.split_once('=') else { return false };
+        key.trim() == "ID"
+            && value.trim().trim_matches(|c| c == '"' || c == '\'').eq("auroraos")
+    })
+}
+
+/// Whether this is Linux on Aurora OS, cached once per process.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn running_on_aurora() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        static AURORA: OnceLock<bool> = OnceLock::new();
+        *AURORA.get_or_init(|| std::fs::read_to_string("/etc/os-release").is_ok_and(|content| aurora_os_release(&content)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+/// Whether the Aurora XDG redirection applies: Linux on Aurora without a `RUNE_DIRS_ROOT`
+/// override (an isolated rooted run pins every folder under `<root>` already).
+fn aurora_env_active() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        running_on_aurora() && std::env::var_os("RUNE_DIRS_ROOT").is_none_or(|value| value.is_empty())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
+/// Whether the sidecar environment must keep Aurora's package XDG roots instead of saved overrides.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn aurora_xdg_locked() -> bool {
+    aurora_env_active()
+}
+
+/// Points the XDG roots at the `ru.lifeteo/opencode` folders Sailjail whitelists on Aurora OS
+/// Linux. Existing non-empty variables keep the user's choice. Called once on the main thread
+/// before workers or child processes start.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(crate) fn init_aurora_env() {
+    #[cfg(target_os = "linux")]
+    {
+        if !aurora_env_active() {
+            return;
+        }
+        // Debug `--dirs-root=` is parsed later in `run_native`; an isolated root wins over Aurora XDG.
+        #[cfg(debug_assertions)]
+        if std::env::args_os().any(|arg| arg.to_str().is_some_and(|arg| arg.starts_with("--dirs-root="))) {
+            return;
+        }
+        let Some(home) = std::env::var_os("HOME").filter(|home| !home.is_empty()) else {
+            return;
+        };
+        let home = PathBuf::from(home);
+        let paths = [
+            ("XDG_DATA_HOME", home.join(".local/share/ru.lifeteo/opencode")),
+            ("XDG_CONFIG_HOME", home.join(".config/ru.lifeteo/opencode")),
+            ("XDG_CACHE_HOME", home.join(".cache/ru.lifeteo/opencode")),
+            ("XDG_STATE_HOME", home.join(".local/share/ru.lifeteo/opencode/state")),
+        ];
+        // SAFETY: called once on the main thread before any worker thread or child process starts.
+        #[allow(unsafe_code)]
+        unsafe {
+            for (key, value) in paths {
+                if std::env::var_os(key).is_none_or(|current| current.is_empty()) {
+                    std::env::set_var(key, value);
+                }
+            }
+        }
+    }
+}
+
+/// Copies the process XDG roots into a child environment map on Aurora OS Linux, replacing values
+/// inherited from the login shell so the sidecar uses the same folders. Callers apply explicit
+/// service overrides afterwards (isolated keeps its own state root). A no-op elsewhere.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn apply_aurora_child_env(env: &mut BTreeMap<String, String>) {
+    #[cfg(target_os = "linux")]
+    {
+        if !aurora_env_active() {
+            return;
+        }
+        for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"] {
+            if let Some(value) = std::env::var_os(key).filter(|value| !value.is_empty()) {
+                env.insert(key.into(), value.to_string_lossy().into_owned());
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = env;
+}
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
