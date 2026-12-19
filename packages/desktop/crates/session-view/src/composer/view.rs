@@ -263,14 +263,18 @@ fn editor_frame(
             .h(min_editor_h)
             .matched(format!("{f}/editor"))
     });
-    let editor = col()
+    // `.grow(0.0)` still sets flex-basis to 0 (`flex: 0 1 0`), collapsing the scroll viewport to
+    // 0 pt inside an auto-height composer. Only grow while the host holds a composer height
+    // (`composer_held_height`, e.g. the history preview).
+    let mut editor = col()
         .key("editor")
         .transition(transition)
         .w_full()
-        .shrink()
-        .grow(if held { 1.0 } else { 0.0 })
-        .children(editor_anchor)
-        .child(scrolled);
+        .shrink();
+    if held {
+        editor = editor.grow(1.0);
+    }
+    let editor = editor.children(editor_anchor).child(scrolled);
     match flight.filter(|_| flight_dest) {
         Some(f) => editor
             .matched(format!("{f}/editor"))

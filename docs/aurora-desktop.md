@@ -2,7 +2,8 @@
 
 Дата проверки: 2026-12-19 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
 песочницы, локальный сервер/`opencode-cli`, §5c — F5 Maliit IME, `Export
-logs`, перенос кнопок no-server). Уровень: **Emulator** (эмулятор
+logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера).
+Уровень: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64). Реальное устройство в этой сессии не
 проверялось: TrustPhone T1 (попытка подключения по USB, 192.168.2.15) не
 отвечал на ARP/SSH после DHCP, см. §5c; armv7hl-реальный
@@ -541,9 +542,9 @@ scale и scale окна перемножатся — потребуется пе
   Backspace` Pressed/Released и визуально `ab`; курсор в поле сдвинулся.
 - В draft-композере `audb text` обновляет модель (`composer_on_change`
   len 0→3→4, каретка сдвигается, кнопка отправки становится активной), но
-  сам текст/placeholder поля не отрисовывается в 360-pt draft-вьюхе —
+  сам текст/placeholder поля не отрисовывался в 360-pt draft-вьюхе —
   это существующее поведение opencode UI (воспроизводится и вне IME);
-  открытый пункт UI, не блокер Maliit.
+  причина и исправление — в §5d (2026-12-19).
 - `Help → Экспортировать журналы…`: создан
   `~/Downloads/opencode-debug-20261219T132420.zip` (9,5 КБ), тост с путём;
   архив содержит `perf.json`, `perf/rune-perf-v1.json`, `system.json`,
@@ -558,6 +559,59 @@ scale и scale окна перемножатся — потребуется пе
   включения «Удалённого соединения» устройство по-прежнему не отвечало.
   Device-проверка (5.2 и 5.1.6) не выполнялась; протокол Maliit на
   устройстве и в песочнице другого образа не проверялся.
+
+## 5d. Видимый текст prompt-композера (2026-12-19)
+
+Уровень: **Compiled (host)** (`guardrails` 14/14, `cargo check
+-p opencode-desktop --profile release-quick --locked` с апстрим-пином;
+автотестов в `packages/desktop` нет), **Host-run** (`--snap`/`--tree`
+360×800) и **Emulator** (AuroraOS-5.2.0.180, x86_64). Устройство не
+проверялось.
+
+- **Симптом:** в draft- и session-композере не отрисовывались placeholder и
+  набранный текст, хотя `s.composer`/каретка/кнопка отправки обновлялись.
+  Воспроизводилось и в headless-снимках хоста (`--scene draft`, `--scene
+  session`, `--size 360x800`), т.е. не связано с Авророй, CPU-рендером или
+  Maliit.
+- **Причина:** `packages/desktop/crates/session-view/src/composer/view.rs`
+  `editor_frame` вызывал `.grow(if held { 1.0 } else { 0.0 })`. В Rune
+  `El::grow(g)` задаёт `flex: g 1 0` (`set_grow` выставляет `flex-basis: 0`),
+  поэтому при `held == false` `editor` получал нулевую basis; внутри
+  auto-height композера scroll-viewport `editor-scroll` схлопывался в 0 pt
+  (`--tree`: rect `editor`/`editor-scroll` h=0 при `editor-pad-host`/`prompt`
+  h=45–66) и весь текст обрезался. Подтверждено минимальным временным
+  unit-тестом Rune (удалён после проверки): без `.grow(0.0)` viewport растёт
+  по контенту до `max_h(180)`.
+- **Исправление (общий код opencode, без правок форка Rune/пинов):**
+  `editor_frame` вызывает `.grow(1.0)` только при `held` (панель подсказок
+  фиксирует высоту композера), иначе `editor` остаётся с `flex-basis: auto`.
+  Отличие зафиксировано в `AURORA_FORK.md`.
+- **Проверки host:** `scripts/guardrails.sh` — 14/14 passed;
+  `cargo check -p opencode-desktop --profile release-quick --locked` с
+  апстрим-пином — OK (2 существующих предупреждения), 1 мин 28 с; `--snap`/
+  `--tree` на 360×800: `--scene draft` и `--scene session` показывают
+  placeholder (поле 66/45 pt), `--scene no-server` — кнопки без overflow.
+- **Сборка/RPM:** `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop
+  AURORA_BUILD_JOBS=8 ./build.sh x86_64` — 6 мин 20 с (холодный target);
+  бинарник 231 988 832 байт (sha256
+  `5a1b6c55ee0c3970a85d4879dbbebd7bfdd30bfb66324c460304c9e43f57f7d0`),
+  `opencode-cli` без изменений (sha256
+  `ad17f7241abb4b8d564e5fd8e494568262d9dc4690054047b572019dae4f302d`);
+  RPM 221 193 628 байт (sha256
+  `243ad3d0067f7f367f44c1bf1f0504d9a00ef4caac12b4737ce423a49b01d2aa`),
+  подписан test regular, `rpm-validator -p regular` — OK.
+- **Эмулятор:** чистая установка (`installed: true, verified: true`),
+  `permission grant --all-requested --disable-prompt`, `app launch`;
+  sha256 установленного бинарника совпал; `VmRSS` ≈ 160 856 кБ, 19 потоков.
+  В draft-композере виден placeholder «Спросите что угодно, / — команды,
+  @ — контекст…»; `audb --device emulator text "abc"` отображает `abc` и
+  активирует кнопку отправки; длинная строка переносится на две строки,
+  карточка растёт, toolbar остаётся под редактором.
+- **Ограничения:** на устройстве не проверялось; live-сессия opencode с
+  настроенной моделью не открывалась (session-путь проверен host-снимком);
+  live-диалог «Сервер OpenCode не найден» с третьей кнопкой на эмуляторе не
+  перепроверялся; copy/paste, `reveal` `Export logs` и реальные триггеры
+  `Effect`/`ElementShader`/`SlugText` остаются открытыми.
 
 ## 6. Ограничения и блокеры
 
@@ -576,10 +630,10 @@ scale и scale окна перемножатся — потребуется пе
   окно 720×1600, UI 2×, `qt_surface_extension` portrait + скрытый статусбар;
   остаются устройство 5.1.6/armv7hl/TrustPhone и copy/paste в UI.
 - F5 Maliit IME работает на эмуляторе x86_64 (см. §5c), но не проверен на
-  устройствах/armv7hl/5.1.6/TrustPhone и в других песочницах; в draft-вьюхе
-  opencode текст prompt-поля не отрисовывается (существовавшая проблема UI,
-  модель/caret обновляются); `reveal` кнопки `Export logs` не проверен;
-  перенос кнопок no-server проверен только сборкой/guardrails.
+  устройствах/armv7hl/5.1.6/TrustPhone и в других песочницах; невидимый
+  текст prompt-поля исправлен в §5d (общий UI-фикс `.grow(0.0)`); `reveal`
+  кнопки `Export logs` не проверен; перенос кнопок no-server проверен
+  host-снимком 360×800, в live-диалоге эмулятора не перепроверялся.
 - Реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI на эмуляторе не
   воспроизведены (Office-движок/плагин shaders/настройка Slug); F2 покрыт
   unit-тестами Rune и существующими degraded-render тестами.

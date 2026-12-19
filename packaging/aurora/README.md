@@ -281,6 +281,26 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 
 ## Статус проверок
 
+### 2026-12-19 — видимый текст prompt-композера (Emulator)
+
+AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. Подробности —
+[`docs/aurora-desktop.md`](../../docs/aurora-desktop.md) §5d и
+`AURORA_HISTORY.md`.
+
+- Причина невидимого placeholder/текста композера — `.grow(0.0)` в
+  `packages/desktop/crates/session-view/src/composer/view.rs`
+  (`editor_frame`): в Rune `grow(0)` задаёт `flex: 0 1 0`, scroll-viewport
+  редактора сжимался до 0 pt. Исправлено: `.grow(1.0)` только при `held`;
+  это общий UI-фикс, не зависящий от форка Rune (воспроизводился и в
+  host-снимках `--scene draft`/`session`).
+- Проверки: `guardrails.sh` — 14/14; `cargo check -p opencode-desktop
+  --profile release-quick --locked` с апстрим-пином — OK; host-снимки
+  `--scene draft`/`session`/`no-server` 360×800; x86_64 RPM 221 193 628 байт
+  (sha256 `243ad3d0067f7f367f44c1bf1f0504d9a00ef4caac12b4737ce423a49b01d2aa`),
+  test regular + `rpm-validator -p regular` OK; на эмуляторе видны
+  placeholder, `abc`, перенос длинной строки и рост карточки (`VmRSS` ≈ 160 МБ,
+  19 потоков).
+
 ### 2026-12-19 — `UserDirs`, XDG-пути песочницы и локальный сервер (Emulator)
 
 AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. Подробности —

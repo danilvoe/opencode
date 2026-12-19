@@ -3,7 +3,7 @@
 Обновлено: 2026-12-19. Рабочая ветка — `avrora` в `opencode/`.
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
 в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit на
-устройстве, реальные триггеры NeedsGpu, copy/paste и UI draft-композера):
+устройстве, реальные триггеры NeedsGpu и copy/paste):
 реальный `opencode-desktop` собран из
 `packages/desktop` и проверен на эмуляторе AuroraOS-5.2.0.180 (x86_64),
 NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
@@ -11,7 +11,8 @@ UI 2×, `qt_surface_extension`); 2026-12-19 добавлены `Permissions=
 Internet;UserDirs`, перенаправление XDG-путей в whitelisted-каталоги
 песочницы и встроенный `opencode-cli` 2.6.3 (локальный сервер в live-режиме
 на эмуляторе), F5 Maliit IME (форк `baca8d1e`, сборка/проверка
-на эмуляторе), `Export logs` в `~/Downloads` и перенос кнопок no-server; форк
+на эмуляторе), `Export logs` в `~/Downloads`, перенос кнопок no-server и
+видимый текст prompt-композера (UI-фикс `.grow(0.0)`); форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
 ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`
 (F1–F5 выполнены; Compiled + Tested host; `avrora` запушена в `origin`,
@@ -85,10 +86,10 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
 (CPU-деградация + Aurora Auto→Only и prewarm), F4 (окно 720×1600, UI 2×,
 `qt_surface_extension`, in-window меню/ввод), F5 Maliit IME,
 `Permissions=Internet;UserDirs`, XDG-пути песочницы, встроенный
-`opencode-cli` 2.6.3/локальный сервер, `Export logs`, RPM/подпись/валидация,
+`opencode-cli` 2.6.3/локальный сервер, `Export logs`, видимый prompt-
+композер (фикс `editor_frame` в `session-view`), RPM/подпись/валидация,
 запуск через RuntimeManager/иконку. Открыто: реальные триггеры
-`Effect`/`ElementShader`/`SlugText`, copy/paste в UI, prompt-текст
-draft-композера opencode (существующая проблема UI), F6
+`Effect`/`ElementShader`/`SlugText`, copy/paste в UI, F6
 (armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
@@ -230,10 +231,19 @@ draft-композера opencode (существующая проблема UI)
       Ограничения/открыто: TrustPhone T1 (5.2) по USB не подключился
       (ARP/SSH не отвечали), устройства 5.1.6/5.2 не проверены; форк
       закоммичен `baca8d1e` (docs-коммит `868ca7c5`) и запушен, пин обновлён
-      на `baca8d1e…`; в draft-композере opencode текст prompt-поля не
-      отрисовывается (существующая проблема UI, модель/каретка обновляются);
-      `reveal` кнопки `Export logs` и перенос кнопок no-server визуально не
-      проверены.
+      на `baca8d1e…`; `reveal` кнопки `Export logs` визуально не проверен
+      (перенос кнопок no-server проверен host-снимком 360×800 без overflow).
+
+- [x] **Prompt-композер: видимый placeholder/текст (Emulator x86_64,
+      2026-12-19):** причина — `.grow(0.0)` в
+      `packages/desktop/crates/session-view/src/composer/view.rs`
+      (`editor_frame`) в Rune задаёт `flex: 0 1 0`, scroll-viewport
+      `editor-scroll` схлопывался в 0 pt; `.grow(1.0)` теперь только при
+      `held`. Проверено на хосте (`--snap`/`--tree` `draft`/`session`/
+      `no-server` 360×800), `guardrails` 14/14, `cargo check` с апстрим-пином
+      OK, сборка/RPM/подпись/валидатор OK; на эмуляторе видны placeholder,
+      `abc`, перенос длинной строки и рост карточки (`VmRSS` ≈ 160 МБ).
+      Подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5d.
 
 ## Стратегия деградации эффектов и минимальных правок opencode
 
@@ -306,17 +316,17 @@ draft-композера opencode (существующая проблема UI)
    copy/paste в UI opencode (probe подтвердил `wl_data_device.set_selection`),
    `BACKGROUND_VISIBLE`/`set_window_flags` и вторые/transient-окна на
    `wl_shell` (сейчас все окна на Авроре во весь экран); overflow-текст
-   третьей кнопки no-server исправлен `.flex_wrap()` в `home.rs` (визуально
-   не перепроверялся).
+   третьей кнопки no-server исправлен `.flex_wrap()` в `home.rs` (host-снимок
+   `--scene no-server` 360×800 без overflow; live-диалог не перепроверялся).
 4. **F5 — Maliit IME (закрыто для эмулятора x86_64 2026-12-19):** мост на
    peer-D-Bus Maliit реализован в форке Rune (коммит `baca8d1e`, запушен;
    docs-коммит `868ca7c5`), пин обновлён на `baca8d1e…`, проверен на
    эмуляторе (клавиатура, ввод, Backspace, скрытие по фокусу). Открыто:
    проверка на TrustPhone T1/5.2.2, MVK-T2101/5.1.6/armv7hl и других
    песочницах; preedit/замена диапазонов Maliit (не наблюдались) и
-   `imInitiatedHide`/`activationLostEvent` на реальном устройстве;
-   prompt-текст draft-композера opencode не отрисовывается (существующая
-   проблема UI, не Maliit).
+   `imInitiatedHide`/`activationLostEvent` на реальном устройстве.
+   Prompt-текст композера opencode исправлен отдельно (см. пункт
+   «Prompt-композер» выше, §5d `docs/aurora-desktop.md`).
 5. **F6 — другие платформы и проверки:** armv7hl-реальный
    `opencode-desktop` (сейчас armv7hl собирает MVP-крейт), aarch64
    (TrustPhone T1, Aurora 5.2.2), sysroot Platform SDK; измерить CPU/память
@@ -360,9 +370,11 @@ draft-композера opencode (существующая проблема UI)
 - F5 Maliit IME: форк закоммичен `baca8d1e` и запушен (docs-коммит
   `868ca7c5`), пин обновлён на `baca8d1e…` в `opencode/aurora/Cargo.toml`/
   `Cargo.lock` и `packaging/aurora/build.sh`. На устройстве протокол Maliit и
-  песочница не проверялись; в draft-вьюхе opencode prompt-поле не
-  отрисовывается (модель/каретка обновляются) — отдельная задача UI;
-  `Export logs` reveal и перенос кнопок no-server визуально не проверены.
+  песочница не проверялись; prompt-поле композера теперь видимо (фикс UI
+  `.grow(0.0)`, §5d `docs/aurora-desktop.md`, Emulator x86_64);
+  `Export logs` reveal визуально не проверен; перенос кнопок no-server
+  проверен host-снимком 360×800 (в live-диалоге на эмуляторе не
+  перепроверялся).
 - Замечания ревью 2026-12-19 (зафиксированы): исправлены prewarm GPU на
   Авроре, `warn_missing_cpu_boot`, `dispatch_env_tests`, относительный
   `AURORA_DESKTOP_TARGET_DIR`; `Permissions=Internet;UserDirs`, локальный

@@ -9,7 +9,8 @@ AuroraOS-5.2.0.180: патч форка Rune F2/F3 и F4 — окно 720×1600,
 `qt_surface_extension`; доступ к пользовательским каталогам `UserDirs`,
 XDG-пути песочницы в whitelisted-каталогах и встроенный `opencode-cli`
 2.6.3 для локального сервера; F5 — Maliit IME через peer-D-Bus в форке
-(`baca8d1e`), `Export logs` и перенос кнопок no-server; ранее — MVP-спайк
+(`baca8d1e`), `Export logs`, перенос кнопок no-server и видимый текст
+prompt-композера — фикс `.grow(0.0)` в UI opencode; ранее — MVP-спайк
 Rune на эмуляторе AuroraOS-5.2.0.180 и устройстве MVK-T2101,
 Aurora 5.1.6.110, armv7hl).
 
@@ -32,9 +33,10 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `docs/aurora-desktop.md` | Технический отчёт по сборке/запуску реального `opencode-desktop` на эмуляторе, NeedsGpu-скану, патчу F2/F3/F4, путям песочницы/`UserDirs` и локальному серверу. | появилось — 2026-12-19 |
 | `AURORA_PLAN.md`, `AURORA_HISTORY.md`, `AURORA_FORK.md` | План, журнал и этот реестр отличий. | появилось (обновлено 2026-12-19) |
 
-Правки в общем коде `packages/desktop` (все — только Linux+Aurora,
-`/etc/os-release` `ID=auroraos`; обычный Linux/Windows/macOS/wasm и
-`RUNE_DIRS_ROOT` не меняются):
+Правки в общем коде `packages/desktop` (кроме явно отмеченного фикса
+композера в `session-view`, все — только Linux+Aurora, `/etc/os-release`
+`ID=auroraos`; обычный Linux/Windows/macOS/wasm и `RUNE_DIRS_ROOT` не
+меняются):
 
 | Путь | Что изменено | Статус |
 |---|---|---|
@@ -42,7 +44,8 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `apps/desktop/src/lib.rs` | В начале `run_native()` вызывается `dirs::init_aurora_env()` до первого обращения к `dirs`/sidecar (no-op вне Авроры). | появилось — 2026-12-19 |
 | `apps/desktop/src/workspace/servers/sidecar/shell_env.rs` | В `service_env`/`cached_service_env` после login-shell применяются Aurora XDG-корни, затем `apply_service_overrides` (isolated `XDG_STATE_HOME` сохраняет приоритет); в `login_env` — после слияния shell env; `saved_service_env` на Авроре вырезает все четыре `XDG_*`. | появилось — 2026-12-19 |
 | `apps/desktop/src/workspace/servers/sidecar/cli.rs` | `find_bundled_cli`: на Linux добавлен generic `prefix/libexec/<stem>/opencode-cli`, на Авроре — `prefix/libexec/opencode-cli` (APM-раскладка `/opt/app/<pkg>/<ver>/libexec/opencode-cli`); `read_bundled_version_file` читает `opencode-cli.version` рядом или из `<prefix>/data/` (APM-перенос `/usr/share/<pkg>/...`). | появилось — 2026-12-19 |
-| `apps/desktop/src/shell/view/home.rs` | В `no_server_home` и `no_servers_connected_home` строки кнопок получили `.flex_wrap()` (перенос кнопок на 360 pt; широкая вёрстка не меняется). | появилось — 2026-12-19 (Compiled + guardrails; визуально не перепроверено) |
+| `apps/desktop/src/shell/view/home.rs` | В `no_server_home` и `no_servers_connected_home` строки кнопок получили `.flex_wrap()` (перенос кнопок на 360 pt; широкая вёрстка не меняется). | появилось — 2026-12-19 (Compiled + guardrails; host-снимок `--scene no-server` 360×800 без overflow; live-диалог не перепроверялся) |
+| `crates/session-view/src/composer/view.rs` | `editor_frame`: `.grow(1.0)` только при `held` вместо `.grow(if held {1.0} else {0.0})`. В Rune `grow(0.0)` задаёт `flex: 0 1 0` (basis 0), из-за чего `editor-scroll` сжимался в 0 pt и текст/placeholder композера не отрисовывались (общий код/лейаут Rune, не Аврора-специфично; воспроизведено на host Linux и эмуляторе); с фиксом auto-height композер растёт по контенту до `max_h(180)`. | появилось — 2026-12-19 (Host-run: `--snap`/`--tree` 360×800; Emulator x86_64: draft-композер, ввод/перенос/рост) |
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,

@@ -870,3 +870,77 @@ opencode-desktop --profile release-quick --locked` с апстрим-пином 
   данные/архив `Export logs` в эмуляторе удалены, эмулятор остановлен;
   временные файлы probe/скриншоты/локальный клон форка и target на хосте
   удалены.
+
+## 2026-12-19 (продолжение): видимый текст prompt-композера (UI opencode) на эмуляторе
+
+Уровень проверки: **Compiled (host)** (`guardrails.sh` 14/14,
+`cargo check -p opencode-desktop --profile release-quick --locked` с
+апстрим-пином Rune; автотестов в `packages/desktop` нет), **Host-run**
+(headless `--snap`/`--tree` на хосте, `--scene draft`/`session`/`no-server`
+360×800) и **Emulator** (AuroraOS-5.2.0.180, x86_64). Device-проверка не
+выполнялась.
+
+### Причина и исправление
+
+- Симптом (зафиксирован в F5): в prompt-поле композера (draft и session) не
+  отрисовывались ни placeholder, ни набранный текст; модель `s.composer`
+  обновлялась, кнопка отправки активировалась. Воспроизведено и на хосте
+  (headless `--scene draft`/`session`), т.е. это не Аврора и не Maliit.
+- Причина: `packages/desktop/crates/session-view/src/composer/view.rs`
+  `editor_frame` строил `editor` как
+  `.shrink().grow(if held { 1.0 } else { 0.0 })`. В Rune `grow(0.0)` — это
+  `flex: 0 1 0` (flex-basis 0), поэтому в auto-height композере
+  scroll-viewport `editor-scroll` схлопывался в 0 pt (`--tree`: `editor` и
+  `editor-scroll` rect h=0 при `editor-pad-host`/`prompt` h=45/66), и текст
+  обрезался целиком. В Rune минимально воспроизведено unit-тестом (временный
+  тест в `rune-aurora`, затем удалён): без `.grow(0.0)` viewport растёт по
+  контенту (45→90→180 с `max_h(180)`).
+- Исправление (UI opencode, общий код):
+  `packages/desktop/crates/session-view/src/composer/view.rs` —
+  `.grow(1.0)` вызывается только при `held` (открытая панель подсказок,
+  когда у композера задана высота), иначе `editor` остаётся с `flex-basis:
+  auto`; добавлен комментарий. Патчи `packages/desktop/Cargo.toml`/
+  `Cargo.lock` и форк Rune не менялись.
+- Проверки: `scripts/guardrails.sh` — 14/14 passed;
+  `cargo check -p opencode-desktop --profile release-quick --locked` с
+  апстрим-пином Rune (`e0f37acc…`, без config-патча) — OK (только
+  существующие предупреждения `unused_import`/`Queued`), 1 мин 28 с;
+  `--snap`/`--tree` на хосте (`--size 360x800 --scale 2`, `--scene
+  draft`/`session`/`no-server`): placeholder и редактор имеют ненулевую
+  высоту (66/45 pt), сцена `no-server` на 360 pt без overflow кнопок.
+- Независимое explore-ревью diff: blocker/major нет; исправлены minor
+  (убрано `Tested` для host-проверок `packages/desktop`, уточнены
+  формулировка «не Аврора-специфично, воспроизведено на host Linux» и
+  комментарий про `held`/`composer_held_height`).
+- Сборка/упаковка: `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop
+  AURORA_BUILD_JOBS=8 ./build.sh x86_64` — 6 мин 20 с (холодный target);
+  бинарник `ru.lifeteo.opencode` 231 988 832 байт (после strip; sha256
+  `5a1b6c55ee0c3970a85d4879dbbebd7bfdd30bfb66324c460304c9e43f57f7d0`),
+  `opencode-cli` без изменений (269 670 576 байт, sha256
+  `ad17f7241abb4b8d564e5fd8e494568262d9dc4690054047b572019dae4f302d`);
+  RPM 4.16 221 193 628 байт (sha256
+  `243ad3d0067f7f367f44c1bf1f0504d9a00ef4caac12b4737ce423a49b01d2aa`),
+  подписан test regular, `rpm-validator -p regular` — OK (warning пустой
+  rpath).
+
+### Проверка на эмуляторе (Emulator x86_64)
+
+- Чистая установка (`app stop`/`package uninstall`/`package install` →
+  `installed: true, verified: true`), `permission grant --all-requested
+  --disable-prompt`, запуск `audb --device emulator app launch
+  ru.lifeteo.opencode`; sha256 установленного бинарника
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode` совпал со
+  сборкой (`5a1b6c55…`); `VmRSS` ≈ 160 856 кБ, 19 потоков.
+- В draft-композере виден placeholder «Спросите что угодно, / — команды,
+  @ — контекст…»; после `audb --device emulator text "abc"` текст `abc`
+  отрисован в поле, кнопка отправки стала активной; после ввода длинной
+  строки (`hello world this is a long prompt…`) текст переносится на две
+  строки, карточка композера растёт, toolbar остаётся под редактором.
+- В host-снимке `--scene session` placeholder также виден в session-
+  композере; на эмуляторе live-сессия с проверкой prompt не открывалась
+  (нет настроенной модели/сессии), но layout тот же путь `editor_frame`.
+- Ограничения: на реальном устройстве не проверялось; live-диалог
+  «Сервер OpenCode не найден» с третьей кнопкой на эмуляторе в этой сессии
+  не перепроверялся (host `--scene no-server` на 360×800 помещается);
+  copy/paste в UI, `reveal` `Export logs` и реальные триггеры
+  `Effect`/`ElementShader`/`SlugText` остаются открытыми.
