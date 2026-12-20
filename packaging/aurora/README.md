@@ -6,15 +6,17 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`) с `Permissions=Internet;UserDirs`,
+  `060c7caff9fbdfeffa1469702dfec713bd363206`) с `Permissions=Internet;UserDirs`,
   встроенным `opencode-cli` 2.6.3 (локальный сервер), XDG-путями в
   whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
   `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
-  в форке Rune (ветка `aurora`, `baca8d1e`, 2026-12-19) добавлен Maliit IME через
-  peer-D-Bus (`crates/rune-dbus`, `crates/rune-window/.../maliit`) —
-  клавиатура Авроры работает при `ID=auroraos` и отсутствии
-  `zwp_text_input_manager_v3` (на эмуляторе проверены показ/скрытие, ввод,
-  Backspace). Форк подключается config-патчем Cargo в игнорируемом
+  в форке Rune (ветка `aurora`, 2026-12-20: `8059394c`/`c9cb91c9`) добавлены
+  Aurora `OpenURI`-интенты (`open_path`/`reveal_path`/`open_url`), CPU-only
+  Slug-фоллбэк, а также Maliit IME через peer-D-Bus (`crates/rune-dbus`,
+  `crates/rune-window/.../maliit`, `baca8d1e`, 2026-12-19) — клавиатура
+  Авроры работает при `ID=auroraos` и отсутствии `zwp_text_input_manager_v3`
+  (на эмуляторе проверены показ/скрытие, ввод, Backspace). Форк подключается
+  config-патчем Cargo в игнорируемом
   `.aurora-build/`, без правки `packages/desktop/Cargo.toml` и `Cargo.lock`;
 - **armv7hl** — реальные устройства Aurora 5.1/5.2 с 32-битным userspace:
   пока MVP-крейт `opencode/aurora` (`opencode-aurora-mvp`), cross-сборка
@@ -53,7 +55,7 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (локальный клон не обязателен; нужен
+  закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` 19 прямых git-зависимостей Rune (включая `rune-kit-core` и
     `rune-theme-opencode`) перенаправляются на форк через
@@ -110,7 +112,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = baca8d1e9e8b0517a011b0cd6df8d738d245b01e` для 19 прямых git-зависимостей Rune (включая
+       `rev = 060c7caff9fbdfeffa1469702dfec713bd363206` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -156,7 +158,7 @@ cd packaging/aurora
 | `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` | target-каталог `opencode-desktop` (x86_64); относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` для x86_64-сборки (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64 |
-| `AURORA_RUNE_FORK_REV` | `baca8d1e…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_REV` | `060c7caf…` | закреплённая ревизия ветки `aurora` форка Rune |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64) |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli` | готовый каталог с `opencode-cli`/`opencode-cli.version` (опционально; иначе кэш или `fetch-cli.mjs`) |
 
@@ -383,7 +385,7 @@ AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. �
   `cpu_first.needs_gpu`/`cpu_first.degraded_paint`, notes пусты, только
   `cpu.side`/`frame.first.cpu`.
 - Патч форка Rune F2/F3 (Compiled + Tested host; форк `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
+  ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`; F1 выполнен): F2 — в `needs_gpu_policy` для `CpuFirst::Only` в
   `Waiting | Building` все `degradable` причины кроме `NativeSurface`
   (`Effect`, `ElementShader`, `LayerMask`, `LinearBlend` и косметика)
   возвращают `PaintDegraded + StayOnCpu` на первом кадре и mid-session при

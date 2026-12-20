@@ -2,7 +2,7 @@
 # Сборка приложения OpenCode (Rune) для ОС Аврора и RPM:
 #   x86_64 — эмулятор AuroraOS-5.2.0.180: реальный opencode-desktop
 #            (packages/desktop) с форком Rune https://github.com/danilvoe/rune.git
-#            (ветка aurora, ревизия baca8d1e9e8b0517a011b0cd6df8d738d245b01e) через config-патч Cargo;
+#            (ветка aurora, ревизия 060c7caff9fbdfeffa1469702dfec713bd363206) через config-патч Cargo;
 #   armv7hl — устройства Aurora 5.1/5.2 (MVK-T2101 и др., 32-битный userspace):
 #            пока MVP-крейт opencode/aurora (cross build).
 #
@@ -32,7 +32,7 @@
 #   AURORA_BUILD_JOBS  число параллельных задач cargo (по умолчанию 8)
 #   AURORA_RUNE_FORK_URL  URL форка Rune (по умолчанию https://github.com/danilvoe/rune.git)
 #   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
-#                   (по умолчанию baca8d1e9e8b0517a011b0cd6df8d738d245b01e)
+#                   (по умолчанию 060c7caff9fbdfeffa1469702dfec713bd363206)
 #   AURORA_CLI_VERSION  версия встроенного opencode-cli для x86_64
 #                   (по умолчанию из opencode/packages/cli/package.json)
 #   AURORA_CLI_DIR  готовый каталог с opencode-cli/opencode-cli.version
@@ -51,7 +51,7 @@ APP_DIR="$OPENCODE_ROOT/aurora"
 DESKTOP_DIR="$OPENCODE_ROOT/packages/desktop"
 RUNE_FORK_URL="${AURORA_RUNE_FORK_URL:-https://github.com/danilvoe/rune.git}"
 RUNE_FORK_BRANCH="aurora"
-RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-baca8d1e9e8b0517a011b0cd6df8d738d245b01e}"
+RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-060c7caff9fbdfeffa1469702dfec713bd363206}"
 AURORA_BUILD_DIR="$ROOT/.aurora-build"
 DESKTOP_TARGET_DIR="${AURORA_DESKTOP_TARGET_DIR:-$APP_DIR/target-desktop}"
 BUILD_JOBS="${AURORA_BUILD_JOBS:-8}"

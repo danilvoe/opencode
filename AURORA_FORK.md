@@ -4,15 +4,17 @@
 появления отличий; статусы: `нет`, `появилось — перейти`, `заменено`,
 `оставляем: причина`.
 
-Обновлено: 2026-12-19 (реальный `opencode-desktop` на эмуляторе
+Обновлено: 2026-12-20 (реальный `opencode-desktop` на эмуляторе
 AuroraOS-5.2.0.180: патч форка Rune F2/F3 и F4 — окно 720×1600, UI 2×,
 `qt_surface_extension`; доступ к пользовательским каталогам `UserDirs`,
 XDG-пути песочницы в whitelisted-каталогах и встроенный `opencode-cli`
 2.6.3 для локального сервера; F5 — Maliit IME через peer-D-Bus в форке
 (`baca8d1e`), `Export logs`, перенос кнопок no-server и видимый текст
-prompt-композера — фикс `.grow(0.0)` в UI opencode; ранее — MVP-спайк
-Rune на эмуляторе AuroraOS-5.2.0.180 и устройстве MVK-T2101,
-Aurora 5.1.6.110, armv7hl).
+prompt-композера — фикс `.grow(0.0)` в UI opencode; 2026-12-20 — Aurora
+`OpenURI` интенты для reveal/open_path/open_url, CPU-only Slug-фоллбэк и
+`harness-log` на `rune::reveal_path` (коммиты форка `8059394c`/`c9cb91c9`,
+форк `060c7caf` запушен); ранее — MVP-спайк Rune на эмуляторе
+AuroraOS-5.2.0.180 и устройстве MVK-T2101, Aurora 5.1.6.110, armv7hl).
 
 ## 1. Код `opencode` (ветка `avrora`)
 
@@ -26,7 +28,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`). | появилось — спайк MVP (обновлено 2026-12-19) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `060c7caff9fbdfeffa1469702dfec713bd363206`). | появилось — спайк MVP (обновлено 2026-12-20) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. | появилось — спайк MVP (обновлено 2026-12-19) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; подтягивает/кэширует `opencode-cli` 2.6.3 (`fetch-cli.mjs`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`), strip-ает только main (Bun payload не трогается); для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1, `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в x86_64 RPM входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
@@ -46,12 +48,13 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `apps/desktop/src/workspace/servers/sidecar/cli.rs` | `find_bundled_cli`: на Linux добавлен generic `prefix/libexec/<stem>/opencode-cli`, на Авроре — `prefix/libexec/opencode-cli` (APM-раскладка `/opt/app/<pkg>/<ver>/libexec/opencode-cli`); `read_bundled_version_file` читает `opencode-cli.version` рядом или из `<prefix>/data/` (APM-перенос `/usr/share/<pkg>/...`). | появилось — 2026-12-19 |
 | `apps/desktop/src/shell/view/home.rs` | В `no_server_home` и `no_servers_connected_home` строки кнопок получили `.flex_wrap()` (перенос кнопок на 360 pt; широкая вёрстка не меняется). | появилось — 2026-12-19 (Compiled + guardrails; host-снимок `--scene no-server` 360×800 без overflow; live-диалог не перепроверялся) |
 | `crates/session-view/src/composer/view.rs` | `editor_frame`: `.grow(1.0)` только при `held` вместо `.grow(if held {1.0} else {0.0})`. В Rune `grow(0.0)` задаёт `flex: 0 1 0` (basis 0), из-за чего `editor-scroll` сжимался в 0 pt и текст/placeholder композера не отрисовывались (общий код/лейаут Rune, не Аврора-специфично; воспроизведено на host Linux и эмуляторе); с фиксом auto-height композер растёт по контенту до `max_h(180)`. | появилось — 2026-12-19 (Host-run: `--snap`/`--tree` 360×800; Emulator x86_64: draft-композер, ввод/перенос/рост) |
+| `crates/harness-log/src/lib.rs` | На Linux+Авроре (`ID=auroraos` в `/etc/os-release`, локальный `OnceLock`-детект) `reveal` после `verify_local_path`/`record` вызывает `rune::reveal_path` вместо `browser_policy::reveal_in_file_manager`; ошибка маппится в `LocalPathError::RevealFailed`. `rune::reveal_path` есть в закреплённом апстриме `e0f37acc`, обычные Linux/macOS/Windows/wasm не меняются. Нужно, чтобы auto-reveal и кнопка тоста `Export logs` на Авроре шли через `OpenURI`, а не `xdg-open` (EACCES в Sailjail). Reveal асинхронный/best-effort: ошибка интента идёт в лог. | появилось — 2026-12-20 (Compiled + Host-проверка; Emulator x86_64: вызов `InvokeIntent` в журнале) |
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`, F5; docs-коммит
-`868ca7c5`); пины/манифесты `packages/desktop` не меняются
-(F1 выполнен).
+закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`, F1–F7 и
+правки 2026-12-20; docs-коммит `060c7caf`); пины/манифесты `packages/desktop`
+не меняются (F1 выполнен).
 
 ## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
 
@@ -64,14 +67,15 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   `https://github.com/danilvoe/rune.git`). Коммиты: `98b49f21` (wl_shell), `61754083` (F2/F3),
   `79bcdb16` (F4: окно/масштаб/qt_surface_extension на Авроре),
   `baca8d1e` (F5: Maliit IME через peer-D-Bus),
-  `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5` (документация);
-  закреплённая ревизия — `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`
-  (F1–F5 выполнены; docs-коммит `868ca7c5` идёт следом, код не меняет).
-  Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `baca8d1e…`. Финальная сборка RPM
-  проверена с локального клона рабочей копии
-  (`file:///tmp/rune-aurora-f5`, rev `1f6366188c2daeb93bc315a9c88d1acf5716ff73`;
-  код совпадает с `baca8d1e`, временный клон после проверки удалён).
+  `8059394c` (OpenURI-интенты на Авроре), `c9cb91c9` (CPU-only Slug-фоллбэк),
+  `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5`/`060c7caf`
+  (документация);
+  закреплённая ревизия — `060c7caff9fbdfeffa1469702dfec713bd363206`
+  (F1–F5 + правки 2026-12-20; docs-коммит `060c7caf` идёт следом, код не
+  меняет). Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
+  `packaging/aurora/build.sh` обновлён на `060c7caf…`. Финальная сборка RPM
+  проверена с локального клона рабочей копии (`61f43106…`; код совпадает с
+  `8059394c`/`c9cb91c9`, временный клон после проверки удалён).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
   [`../rune-aurora/AURORA_PLAN.md`](../rune-aurora/AURORA_PLAN.md).
 
@@ -108,6 +112,9 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `crates/rune-window/src/unix/wayland/{state.rs,event_loop.rs,mod.rs}` | F5: `aurora` прогревается в `WaylandState::new`; при `aurora && text_input_manager.is_none()` dirty IME-состояние создаёт `MaliitBridge` и шлёт `Sync(Some/None)` только при смене цели/сброса; `drain_maliit` через `extra_fd` `poll_fds` фильтрует по focus/allowed, сбрасывает `maliit_target` после `Disabled` (повторный показ после `Hide`/`ActivationLost`) и шлёт `Disabled` при закрытии воркера; `dispatched_events` только при реальной доставке. Обычный Linux/`wayland-core`/не-Aurora не затронуты. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19; Emulator x86_64) |
 | `changelog/unreleased/2026-12-19-aurora-maliit-ime.md`, `2026-12-19-rune-dbus-peer-connect.md` | F5: changelog для Maliit-моста и peer-конструктора rune-dbus. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19) |
 | `changelog/unreleased/2026-12-19-aurora-wl-shell-window.md` | F4: changelog изменений окна/масштаба/qt_surface_extension. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
+| `crates/rune-text/src/lib.rs`, `crates/rune-host/src/window/linux/{cpu_frame.rs,handover.rs}` | CPU-only Авроры: `note_outlines_unavailable()` выставляет `OUTLINES=2` для терминального CPU-only окна (`CpuFirst::Only` или `GpuJob::Failed`, включая оба перехода `fail_gpu`), поэтому `FontSmoothing::Slug.support()` = `No` (остальные outline-режимы — `Fallback`) и opencode фоллбэкает Slug на `WindfoilChromium`; GPU-путь и `SlugText` в `rune-cpu-boot` не меняются. Источник поведения — воспроизведённый на эмуляторе `SlugText` (`give_up_surface`). | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64; коммит `c9cb91c9`) |
+| `crates/rune-shell/src/aurora_intent.rs`, `aurora_intent_tests.rs`, `lib.rs`, `open_path/freedesktop.rs`, `open_url.rs` | Aurora `OpenURI`: на Linux при `ID=auroraos` `open_path`/`reveal_path`/`open_url` вызывают `ru.omp.RuntimeManager.Intents1.InvokeIntent` (`sa{sv}a{sv}`, `requestData["uri"]`) вместо XDG portal/FileManager1/`xdg-open`; `Reveal` открывает URI каталога (родителя для файла), `open_url` — асинхронно через `portal::spawn`; ошибки логируются, ответ не декодируется (`call_message_with_options`); обычный Linux и другие платформы не меняются. `aurora-docs` 5.2.0 `standard_intents` (2026-12-20): `OpenURI` принимает `uri`, для `file://` проверяет права чтения. | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64: `InvokeIntent "OpenURI"` с `file:///home/defaultuser/Downloads`, `Operation failed` из-за отсутствия intentresolver; коммит `8059394c`) |
+| `changelog/unreleased/2026-12-20-aurora-cpu-only-slug-fallback.md`, `2026-12-20-aurora-openuri-intents.md` | Changelog правок 2026-12-20. | появилось — в форке (ветка `aurora`, `8059394c`/`c9cb91c9`) |
 
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
@@ -257,10 +264,22 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   (`CpuFirst::Only`/F3); UI, требующий GPU-эффектов, на CPU не поддерживается
   — на 2026-12-19 деградируемые причины (кроме `NativeSurface`, а также
   недеградируемые `SlugText`/`OutlineGlyph`) в `CpuFirst::Only` переводятся в
-  `PaintDegraded + StayOnCpu` (F2), но реальные триггеры
-  `Effect`/`ElementShader`/`SlugText` в UI на эмуляторе не воспроизводились;
+  `PaintDegraded + StayOnCpu` (F2). На 2026-12-20 реальный `ElementShader`
+  воспроизведён плагином (`Only`: `cpu_first.degraded_paint`; `auto`:
+  `cpu_first.needs_gpu=ElementShader`), реальный `SlugText` воспроизведён и
+  закрыт CPU-only фоллбэком (`FontSmoothing::support()` → `No` для Slug,
+  opencode рисует `WindfoilChromium`); `Effect`/`NativeSurface` через штатный
+  UI не воспроизводились (Office/browser sidecar не сконфигурированы,
+  Egg на CPU отключён);
+- `Export logs`/reveal на Авроре: на 2026-12-20 `harness-log` и форк Rune
+  используют `OpenURI` (`InvokeIntent "OpenURI"`, `requestData["uri"]`) —
+  на эмуляторе вызов доходит до RuntimeManager, но в образе 5.2.0.180 нет
+  `ru.auroraos.intentresolver`/файлового менеджера (`Operation failed`);
+  фактическое открытие каталога не проверено; `OpenURI` не умеет «выделить
+  файл», открывается URI каталога (`~/Downloads`); `rune::reveal_path`
+  асинхронный/best-effort — ошибка в логе, не в UI;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (F1–F5 выполнены; docs-коммит `868ca7c5`); Windows-only
+  `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206` (F1–F5 + правки 2026-12-20; docs-коммит `060c7caf`); Windows-only
   `handover_tests.rs` не компилировался/не запускался;
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для
   `.desktop` к тому моменту сверено разрешение `Internet` (сеть;

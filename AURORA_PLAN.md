@@ -1,9 +1,10 @@
 # AURORA_PLAN — план портирования OpenCode (Rune) на ОС Аврора
 
-Обновлено: 2026-12-19. Рабочая ветка — `avrora` в `opencode/`.
+Обновлено: 2026-12-20. Рабочая ветка — `avrora` в `opencode/`.
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
 в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit на
-устройстве, реальные триггеры NeedsGpu и copy/paste):
+устройстве, реальные триггеры Effect/NativeSurface, внешний буфер обмена и
+проверка OpenURI на устройстве):
 реальный `opencode-desktop` собран из
 `packages/desktop` и проверен на эмуляторе AuroraOS-5.2.0.180 (x86_64),
 NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
@@ -12,11 +13,15 @@ Internet;UserDirs`, перенаправление XDG-путей в whitelisted
 песочницы и встроенный `opencode-cli` 2.6.3 (локальный сервер в live-режиме
 на эмуляторе), F5 Maliit IME (форк `baca8d1e`, сборка/проверка
 на эмуляторе), `Export logs` в `~/Downloads`, перенос кнопок no-server и
-видимый текст prompt-композера (UI-фикс `.grow(0.0)`); форк
+видимый текст prompt-композера (UI-фикс `.grow(0.0)`); 2026-12-20 проверены
+copy/paste в UI (в приложении), live-диалог no-server, реальный триггер
+`ElementShader` (плагин) и `SlugText` (исправлен фоллбэк на CPU-only в
+форке); `reveal` `Export logs` переведён на Aurora `OpenURI` в форке
+(`aurora_intent`) и `harness-log`. Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`
-(F1–F5 выполнены; Compiled + Tested host; `avrora` запушена в `origin`,
-`aurora` — в форк; docs-коммит `868ca7c5`).
+ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`
+(F1–F5 и правки 2026-12-20 — `8059394c`/`c9cb91c9`, docs `060c7caf`;
+Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось: попытка подключить
 TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP устройство не
 отвечало на ARP/ICMP, SSH был недоступен; подробности — `AURORA_HISTORY.md`,
@@ -245,6 +250,39 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
       `abc`, перенос длинной строки и рост карточки (`VmRSS` ≈ 160 МБ).
       Подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5d.
 
+## Сделано в M1+ (2026-12-20, эмулятор x86_64)
+
+- [x] **Clipboard/no-server/reveal/NeedsGpu-проверки:** в live-приложении
+      copy/paste через меню работает (`abc123`: копировать → Maliit видит
+      значение → удалить → вставить); live-диалог «Сервер OpenCode не найден»
+      на 360 pt без переполнения (кнопки переносятся, `.flex_wrap()`);
+      реальный `SlugText` (`--text-renderer slug`) воспроизведён (окно не
+      рисовалось: GPU-попытки → `give_up_surface`), реальный `ElementShader`
+      воспроизведён плагином `Shaders.Create`/`SetWindowShader("window")`
+      (`Only`: `cpu_first.degraded_paint` без `needs_gpu`; `RUNE_CPU_FIRST=auto`:
+      `needs_gpu` note `ElementShader`); `Export logs` создаёт архив/тост, но
+      `reveal` падал на `xdg-open` (EACCES в Sailjail). Внешнее чтение
+      буфера обмена probe-клиентом не подтверждено; `Effect`/`NativeSurface`
+      через штатный UI не воспроизводятся (Office/browser sidecar не
+      сконфигурированы, Egg отключён на CPU).
+- [x] **Исправления (Compiled + Tested host; Emulator x86_64; форк Rune не
+      закоммичен):** в форке `note_outlines_unavailable()` +
+      `rune-host` Linux CPU-путь/`fail_gpu` → `FontSmoothing::Slug.support()`
+      `No` на терминальном CPU-only окне (opencode фоллбэкает Slug на
+      `WindfoilChromium`, окно рисуется); `rune-shell` `aurora_intent`
+      (`OpenURI` через `ru.omp.RuntimeManager.Intents1.InvokeIntent`,
+      `sa{sv}a{sv}`, `requestData["uri"]`) для `open_path`/`reveal_path`/
+      `open_url` на Linux+Aurora; `harness-log::reveal` на Linux+Aurora
+      вызывает `rune::reveal_path`. На эмуляторе `Export logs`/кнопка тоста
+      доходят до RuntimeManager с `uri=file:///home/defaultuser/Downloads`
+      (в журнале `InvokeIntent "OpenURI" ...`), без `Permission denied` от
+      `xdg-open`; ошибка `Operation failed` — в образе нет
+      `ru.auroraos.intentresolver`/файлового менеджера. Сборка/RPM: бинарник
+      sha256 `bda35dda…`, RPM sha256 `cc0f2a3e…`, подпись/валидатор OK,
+      установлен и проверен на эмуляторе. Источник: `aurora-docs` 5.2.0
+      `standard_intents` (2026-12-20). Подробности — `AURORA_HISTORY.md`,
+      `docs/aurora-desktop.md` §5e.
+
 ## Стратегия деградации эффектов и минимальных правок opencode
 
 Решение (2026-12-18): **деградацию GPU-эффектов делать в форке Rune**
@@ -311,13 +349,15 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
    200). Открыто: Bun CLI не собирается для armv7hl (ветка остаётся MVP);
    staged-копия ~259 МБ в app data и суммарный RSS desktop+CLI ~0,5 ГБ;
    проверить `noexec`/IMA staged-копии на устройстве.
-3. **F4 — остатки (эмулятор закрыт 2026-12-19):** проверка на устройстве
+3. **F4 — остатки (эмулятор закрыт 2026-12-19/20):** проверка на устройстве
    5.1.6/armv7hl/TrustPhone (высота статусбара/safe-area, `theme_pixel_ratio`),
-   copy/paste в UI opencode (probe подтвердил `wl_data_device.set_selection`),
+   copy/paste в UI opencode (в приложении копирование/вставка через меню
+   проверены 2026-12-20; чтение буфера от внешнего клиента не подтверждено),
    `BACKGROUND_VISIBLE`/`set_window_flags` и вторые/transient-окна на
    `wl_shell` (сейчас все окна на Авроре во весь экран); overflow-текст
    третьей кнопки no-server исправлен `.flex_wrap()` в `home.rs` (host-снимок
-   `--scene no-server` 360×800 без overflow; live-диалог не перепроверялся).
+   `--scene no-server` 360×800; live-диалог на эмуляторе перепроверен
+   2026-12-20 — кнопки переносятся, переполнения нет).
 4. **F5 — Maliit IME (закрыто для эмулятора x86_64 2026-12-19):** мост на
    peer-D-Bus Maliit реализован в форке Rune (коммит `baca8d1e`, запушен;
    docs-коммит `868ca7c5`), пин обновлён на `baca8d1e…`, проверен на
@@ -330,10 +370,12 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
 5. **F6 — другие платформы и проверки:** armv7hl-реальный
    `opencode-desktop` (сейчас armv7hl собирает MVP-крейт), aarch64
    (TrustPhone T1, Aurora 5.2.2), sysroot Platform SDK; измерить CPU/память
-   полного desktop и `wl_shm`-слоты; воспроизвести реальные триггеры
-   `Effect`/`ElementShader`/`SlugText`, прогнать Windows-only тест
-   `win32/handover_tests.rs` на Windows; проверить на реальном устройстве
-   (в сессии 2026-12-19 устройство не проверялось).
+   полного desktop и `wl_shm`-слоты; `ElementShader` реальный триггер
+   проверен (2026-12-20), `SlugText` воспроизведён и исправлен фоллбэком на
+   CPU-only (2026-12-20), остаются `Effect`/`NativeSurface` и проверка
+   `OpenURI`/reveal на реальном файловом менеджере; прогнать Windows-only
+   тест `win32/handover_tests.rs` на Windows; проверить на реальном
+   устройстве (в сессиях 2026-12-19/20 устройство не проверялось).
 
 ## Блокеры/риски
 
@@ -353,11 +395,21 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
   `~/Videos`); произвольные подкаталоги `~` (например, `~/code`) песочницей
   не открываются. На устройстве не проверялось.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (F1–F5 выполнены; docs-коммит
-  `868ca7c5`).
+  ветка `aurora`, ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`
+  (F1–F5 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
+  Slug-фоллбэк `c9cb91c9`, docs `060c7caf`). Пин обновлён в
+  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
+  RPM проверен с тем же кодом (временный клон `61f43106…`, удалён).
 - F2/F3 проверены unit-тестами Rune (host) и существующими degraded-render
-  тестами; реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI на
-  эмуляторе не воспроизведены. Windows-тест обновлён, но не прогонялся.
+  тестами; реальный `ElementShader` проверен плагином на эмуляторе
+  (2026-12-20), `SlugText` воспроизведён и исправлен фоллбэком (2026-12-20),
+  `Effect`/`NativeSurface` через штатный UI не воспроизводились. Windows-тест
+  обновлён, но не прогонялся.
+- `Export logs`/reveal на эмуляторе: вызов `OpenURI` доходит до
+  RuntimeManager (`InvokeIntent "OpenURI"`), но в образе 5.2.0.180 нет
+  `ru.auroraos.intentresolver`/файлового менеджера → `Operation failed`;
+  фактическое открытие каталога проверяется на устройстве. `OPENURI` не имеет
+  семантики «выделить файл» — открывается URI каталога (`~/Downloads`).
 - F4 (геометрия/масштаб) закрыт на эмуляторе x86_64 (окно 720×1600, UI 2×,
   `qt_surface_extension`); остаются устройство 5.1.6/armv7hl/TrustPhone,
   copy/paste в UI, overflow-текст третьей кнопки live-диалога opencode на

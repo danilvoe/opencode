@@ -134,13 +134,39 @@ pub fn open_url(tx: &mut rune::Tx, url: &str) -> bool {
     record("openExternal", &[("url", url)]) || tx.open_url(url).is_ok()
 }
 
+/// Whether `/etc/os-release` declares Aurora OS (`ID=auroraos`).
+#[cfg(target_os = "linux")]
+fn aurora_os_release(content: &str) -> bool {
+    content.lines().any(|line| {
+        let Some((key, value)) = line.split_once('=') else { return false };
+        key.trim() == "ID"
+            && value.trim().trim_matches(|c| c == '"' || c == '\'').eq("auroraos")
+    })
+}
+
+/// Whether this is Linux on Aurora OS, cached once per process.
+#[cfg(target_os = "linux")]
+fn running_on_aurora() -> bool {
+    static AURORA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AURORA.get_or_init(|| std::fs::read_to_string("/etc/os-release").is_ok_and(|content| aurora_os_release(&content)))
+}
+
 /// Shows `path` in the file manager, or records it instead when recording is on. Every reveal in the
 /// app goes through here, so none can skip the record; the browser engine links
 /// `browser_policy::reveal_in_file_manager` itself, so the record cannot live there.
+///
+/// On Aurora OS `xdg-open` is blocked by Sailjail, so reveal goes through Rune's file-manager
+/// reveal, which invokes the `OpenURI` RuntimeManager intent there.
 #[allow(clippy::disallowed_methods)]
 pub fn reveal(path: &str) -> Result<browser_policy::VerifiedLocalPath, browser_policy::LocalPathError> {
     let verified = browser_policy::verify_local_path(path)?;
     if record("reveal", &[("path", &verified.path)]) {
+        return Ok(verified);
+    }
+    #[cfg(target_os = "linux")]
+    if running_on_aurora() {
+        rune::reveal_path(&verified.path)
+            .map_err(|e| browser_policy::LocalPathError::RevealFailed(e.to_string()))?;
         return Ok(verified);
     }
     browser_policy::reveal_in_file_manager(&verified.path)

@@ -1,9 +1,10 @@
 # Реальный `opencode-desktop` на ОС Аврора: технический отчёт
 
-Дата проверки: 2026-12-19 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
+Дата проверки: 2026-12-20 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
 песочницы, локальный сервер/`opencode-cli`, §5c — F5 Maliit IME, `Export
-logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера).
-Уровень: **Emulator** (эмулятор
+logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера, §5e —
+clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и Aurora
+`OpenURI` для reveal/open_path/open_url). Уровень: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64). Реальное устройство в этой сессии не
 проверялось: TrustPhone T1 (попытка подключения по USB, 192.168.2.15) не
 отвечал на ARP/SSH после DHCP, см. §5c; armv7hl-реальный
@@ -12,9 +13,12 @@ AuroraOS-5.2.0.180, x86_64). Реальное устройство в этой �
 
 Дополнительные уровни для частей работы:
 
-- **Compiled + Tested (host)** — патчи форка Rune F2/F3, F4 и F5 (юнит-тесты Rune
-  на хосте; форк [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая
-  ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`, docs-коммит `868ca7c5`).
+- **Compiled + Tested (host)** — патчи форка Rune F2/F3, F4, F5 и правки
+  2026-12-20 (юнит-тесты Rune на хосте; форк
+  [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
+  ветка `aurora`, закреплённая ревизия
+  `060c7caff9fbdfeffa1469702dfec713bd363206`, коммиты `8059394c`/`c9cb91c9`/
+  `060c7caf`).
 - **Host-run** — проверка сборки/ELF и подготовка RPM на хосте.
 
 ## 1. Сборка реального `opencode-desktop` (x86_64, host)
@@ -25,7 +29,7 @@ AuroraOS-5.2.0.180, x86_64). Реальное устройство в этой �
 - профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1` из
   `packages/desktop/rust-toolchain.toml`;
 - подключение форка Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git)
-  (ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e`) без правки
+  (ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
   `[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей
@@ -41,7 +45,7 @@ AuroraOS-5.2.0.180, x86_64). Реальное устройство в этой �
   - `AURORA_BUILD_JOBS` — число параллельных задач (по умолчанию 8);
   - `AURORA_RUNE_FORK_URL` / `AURORA_RUNE_FORK_REV` — переопределение URL
     форка и закреплённой ревизии (по умолчанию форк `danilvoe/rune`, ветка
-    `aurora`, `baca8d1e…`);
+    `aurora`, `060c7caf…`);
   - `RUSTFLAGS="-C link-arg=-Wl,--export-dynamic"` — экспорт `main` для
     `silica-qt5`/`rpm-validator`.
 
@@ -613,6 +617,143 @@ scale и scale окна перемножатся — потребуется пе
   перепроверялся; copy/paste, `reveal` `Export logs` и реальные триггеры
   `Effect`/`ElementShader`/`SlugText` остаются открытыми.
 
+## 5e. 2026-12-20: clipboard/no-server, реальные NeedsGpu-триггеры и Aurora OpenURI
+
+Уровень: **Compiled + Tested (host)** (форк Rune, `harness-log`,
+`cargo check` с апстрим-пином, `guardrails` 14/14), **Host-run** (RPM/ELF/
+подпись/валидатор) и **Emulator** (AuroraOS-5.2.0.180, x86_64). Устройство
+не проверялось.
+
+### Проверки на прежней сборке и находки
+
+- **Clipboard в UI:** в live-приложении `Edit → Выбрать всё → Копировать`
+  (`abc123` в draft-композере) обновил буфер — Maliit показал `abc123` на
+  клавише буфера; `Edit → Удалить → Вставить` вернул текст в поле. Внешний
+  `wl_data_device`-probe выставил `external-paste-42`: Maliit увидел новое
+  значение, но `Вставить` в приложении не вставил его (probe не получил
+  `wl_data_source.send` от приложения). Чтение внешнего буфера в UI не
+  подтверждено; запись из UI подтверждена.
+- **no-server live-диалог:** при временно убранных bundled/staged
+  `opencode-cli` и чистых данных на 360 pt «Повторить» и «Добавить сервер»
+  в первой строке, «Отключить локальный сервер» — во второй; переполнения
+  нет (`.flex_wrap()` проверен вживую), CLI восстановлены.
+- **`Export logs`/reveal:** архив и тост создаются, но auto-reveal и кнопка
+  тоста писали в журнал `export logs: shell reveal failed (Permission denied
+  (os error 13)), trying fallback` / `export logs: reveal: Permission denied
+  (os error 13)`: `harness-log::reveal` → `browser_policy::reveal_in_file_manager`
+  → `xdg-open`, недоступный в Sailjail; XDG portal/`FileManager1` на Авроре
+  отсутствуют.
+- **`SlugText`:** `--text-renderer slug` (opencode не принимает
+  `--font-smoothing slug`) давал `NeedsGpu::SlugText`: `FontSmoothing::support()`
+  возвращал `Yes`, т.к. `OUTLINES` оставался `0`; в журнале `rune: the first
+  frame needs the GPU (SlugText); it waits for the GPU...`, 3 неудачные
+  GPU-попытки и `give_up_surface` — окно пустое.
+- **`ElementShader`:** временный плагин (`Shaders.Create` +
+  `SetWindowShader("window")`, `--plugin-dir`) под дефолтным `CpuFirst::Only`
+  даёт mark `cpu_first.degraded_paint`, пустые notes, строки `needs the GPU`
+  нет; с `RUNE_CPU_FIRST=auto` — `rune: a frame needs the GPU (ElementShader,
+  element "rune-frame/zoom/zoomed/window-column"); starting GPU handover`,
+  затем `holding the previous CPU frame`, в trace
+  `cpu_first.needs_gpu=ElementShader`. Плагин удалён после проверки.
+- **`Effect`/`NativeSurface`:** через штатный UI не воспроизводятся:
+  Office/browser sidecar в release-сборке не сконфигурированы
+  (`RELEASE_SOURCE=""`), Egg отключён при `ON_GPU=false` на CPU-пути.
+
+### Изменения
+
+- **Форк Rune (`rune-aurora`, ветка `aurora`, рабочая копия, не
+  закоммичено):**
+  - `crates/rune-text/src/lib.rs` — `note_outlines_unavailable()` (ставит
+    `OUTLINES=2`); `crates/rune-host/src/window/linux/cpu_frame.rs` вызывает
+    её для терминального CPU-only окна (`CpuFirst::Only` или `GpuJob::Failed`),
+    `handover.rs` — при обоих переходах `GpuJob::Failed` в `fail_gpu` (в т.ч.
+    после неудачного фонового handover). `FontSmoothing::Slug.support()` на
+    CPU-only → `No`, остальные outline-режимы → `Fallback`; opencode
+    фоллбэкает Slug на `WindfoilChromium` вместо `SlugText`/`give_up_surface`;
+  - `crates/rune-shell/src/aurora_intent.rs` (+ тесты) — вызов
+    `ru.omp.RuntimeManager.Intents1.InvokeIntent` с телом `sa{sv}a{sv}`
+    (`"OpenURI"`, пустые hints, `requestData["uri"]`), ответ не декодируется
+    (`call_message_with_options`); `open_path/freedesktop.rs` на Авроре до
+    XDG portal: `Open` — `file://` пути, `Reveal` — `file://` каталога
+    (родителя для файла), percent-encoding; `open_url.rs` — асинхронный
+    вызов через `portal::spawn` для `open`/`open_system`/
+    `open_system_with_token` без блокировки UI; обычный Linux и другие
+    платформы не меняются;
+  - `changelog/unreleased/2026-12-20-aurora-{cpu-only-slug-fallback,openuri-intents}.md`.
+- **opencode:** `crates/harness-log/src/lib.rs` — на Linux+Авроре (`ID=auroraos`,
+  локальный `OnceLock`-детект) `reveal` после проверки/`record` вызывает
+  `rune::reveal_path` (есть в закреплённом апстриме `e0f37acc`), ошибка
+  маппится в `LocalPathError::RevealFailed`.
+- **Источник:** `aurora-docs` 5.2.0
+  `doc/5.2.0/software_development/reference/system_utils/runtime_manager/library/standard_intents`
+  (проверено 2026-12-20): `OpenURI` открывает URI из `uri`, для `file://`
+  проверяет право чтения, значение не возвращает.
+
+### Проверки (host)
+
+- Форк: `cargo test -p rune-shell --lib` — 36 passed; `cargo check -p
+  rune-shell` и `--no-default-features --features dbus` — OK; `cargo check -p
+  rune-host` — OK; `cargo check -p rune-text` (`text-full`, `lite-api`,
+  `text-system-core`) — OK; `cargo test -p rune --lib open_path` — 31 passed;
+  `cargo test -p rune --lib open_url` — 77 passed; clippy без новых
+  замечаний; `scripts/file-size.sh`/`folder-shape.sh` — errors 0.
+- opencode: `cargo check -p opencode-desktop --profile release-quick --locked`
+  (апстрим-пин Rune) — OK, 33,7 с (существующие предупреждения);
+  `scripts/guardrails.sh` — 14/14 passed.
+- Независимое ревью: major про `fail_gpu` исправлен; `InvokeIntent` не
+  декодирует тело ответа; ограничения (процесс-глобальный `OUTLINES`,
+  best-effortreveal) зафиксированы ниже.
+
+### Сборка и эмулятор (Emulator x86_64)
+
+- Сборка с локальным клоном рабочей копии форка
+  (`AURORA_RUNE_FORK_URL=file:///tmp/rune-aurora-fix`,
+  `AURORA_RUNE_FORK_REV=61f43106ddf3b0fe7a9c395377da232c839bad38`,
+  target `/tmp/aurora-target-desktop`; код совпадает с коммитами
+  `8059394c`/`c9cb91c9`, временный клон удалён, форк запушен `060c7caf`):
+  бинарник 232 027 232 байт, sha256
+  `bda35dda1c2cfe334cc3483505d50538da7b974abd5c8df4a693479c155ebe57`;
+  `opencode-cli` без изменений (sha256 `ad17f724…`); RPM 221 228 141 байт,
+  sha256 `cc0f2a3edffb874a1bce046580c7765bd33c4b5362904f3529c71b155b87af36`,
+  подписан test regular, `rpm-validator -p regular` — OK (пустой rpath).
+- Установка RPM на эмулятор: `installed: true, verified: true`, sha256
+  установленного бинарника совпал; запуск `audb app launch` — live-сервер
+  стартует, окно рисуется.
+- `Export logs`: архив
+  `~/Downloads/opencode-debug-20261220T072722.zip` (9,5 КБ), тост с кнопкой
+  виден. В журнале RuntimeManager:
+  `InvokeIntent "OpenURI" QMap() QJsonObject({"uri":"file:///home/defaultuser/Downloads"})`;
+  Rune: `rune: reveal_path(...zip): org.freedesktop.DBus.Error.Failed:
+  Operation failed`; `shell reveal failed`/`Permission denied` больше нет.
+  Кнопка тоста повторно вызывает тот же `InvokeIntent`. Фактическое открытие
+  каталога не проверено: в образе 5.2.0.180 нет
+  `ru.auroraos.intentresolver` и файлового менеджера.
+- `Slug` после исправления: прямой запуск установленного бинарника с
+  `--text-renderer slug --scene session --no-local-server --launch-trace ...
+  --launch-trace-quit 6000`: в stderr `text rendering: slug draws as
+  WindfoilChromium: Slug draws on the GPU, and this renderer can't build its
+  shader`; trace `renderer:"slug"`, `windows:1`, `frame.first.presented`/
+  `frame.first.cpu`, notes пусты, марок `cpu_first.needs_gpu` нет; `needs the
+  GPU`/`give_up_surface`/`no GPU` отсутствуют.
+
+### Ограничения §5e
+
+- Устройство (5.1.6/armv7hl, TrustPhone 5.2.2/aarch64) не проверялось;
+  реальное открытие `OpenURI` файловым менеджером/браузером и проверка
+  `file://`-прав на устройстве — открыто; `OpenURI` открывает URI каталога,
+  а не «выделяет файл».
+- `Effect`/`NativeSurface` через штатный UI не воспроизводились.
+- Внешнее чтение буфера обмена в UI не подтверждено.
+- `OUTLINES`/`FontSmoothing::support()` процесс-глобальны; пометка
+  «outline shader недоступен» концевая для CPU-only окна (для одноконного
+  opencode на Авроре приемлемо, для многоконных приложений — хрупко).
+- `rune::reveal_path` асинхронный/best-effort: ошибка интента идёт в stderr,
+  а не в UI (в отличие от прежнего синхронного `xdg-open` в `harness-log`).
+- Форк закоммичен и запушен (`8059394c`, `c9cb91c9`, docs `060c7caf`);
+  пин `060c7caf…` обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+  `packaging/aurora/build.sh`. RPM проверен с тем же кодом; отдельная
+  пересборка с новым пином не запускалась.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -628,24 +769,32 @@ scale и scale окна перемножатся — потребуется пе
   `noexec`/IMA для staged-копии не проверялись.
 - Геометрия/масштаб окна (F4) исправлены на эмуляторе x86_64 (см. §5a):
   окно 720×1600, UI 2×, `qt_surface_extension` portrait + скрытый статусбар;
-  остаются устройство 5.1.6/armv7hl/TrustPhone и copy/paste в UI.
+  copy/paste в UI приложения проверен 2026-12-20 (§5e), внешнее чтение буфера
+  обмена не подтверждено; остаются устройство 5.1.6/armv7hl/TrustPhone.
 - F5 Maliit IME работает на эмуляторе x86_64 (см. §5c), но не проверен на
   устройствах/armv7hl/5.1.6/TrustPhone и в других песочницах; невидимый
   текст prompt-поля исправлен в §5d (общий UI-фикс `.grow(0.0)`); `reveal`
-  кнопки `Export logs` не проверен; перенос кнопок no-server проверен
-  host-снимком 360×800, в live-диалоге эмулятора не перепроверялся.
-- Реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI на эмуляторе не
-  воспроизведены (Office-движок/плагин shaders/настройка Slug); F2 покрыт
-  unit-тестами Rune и существующими degraded-render тестами.
+  `Export logs` на эмуляторе доходит до RuntimeManager через `OpenURI`
+  (§5e), но фактическое открытие каталога не проверено (нет
+  intentresolver/файлового менеджера); перенос кнопок no-server проверен
+  host-снимком 360×800 и в live-диалоге эмулятора 2026-12-20.
+- Реальные триггеры: `ElementShader` проверен плагином, `SlugText`
+  воспроизведён и закрыт CPU-only фоллбэком (2026-12-20, §5e);
+  `Effect`/`NativeSurface` через штатный UI на эмуляторе не воспроизведены
+  (Office-движок/браузерный sidecar не сконфигурированы, Egg отключён на
+  CPU); F2/F3 покрыты unit-тестами Rune и существующими degraded-render
+  тестами.
 - Windows-тест обновлён, но не прогонялся; armv7hl-реальный desktop не
   собирался (packaging armv7hl пока MVP); устройство в этой сессии не
   проверялось (TrustPhone T1 по USB не поднялся, см. §5c).
 - Форк Rune F5 (Maliit) закоммичен `baca8d1e` и запушен в ветку `aurora`
-  (docs-коммит `868ca7c5`); пин `AURORA_RUNE_FORK_REV`/`rev` обновлён в
+  (docs-коммит `868ca7c5`); правки 2026-12-20 (OpenURI-интенты `8059394c`,
+  CPU-only Slug-фоллбэк `c9cb91c9`, docs `060c7caf`) запушены; пин
+  `AURORA_RUNE_FORK_REV`/`rev` обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh` на
-  `baca8d1e…`.
+  `060c7caf…`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `baca8d1e9e8b0517a011b0cd6df8d738d245b01e` (F1–F5 выполнены; docs-коммит `868ca7c5`).
+  ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206` (F1–F5 и правки 2026-12-20; docs-коммит `060c7caf`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
 
@@ -657,12 +806,19 @@ scale и scale окна перемножатся — потребуется пе
 - **Исправлено/решается:** `Permissions=Internet` добавлен и сверен с
   `aurora-docs` 5.2.0; в §5b добавлены `UserDirs`, XDG-пути песочницы и
   локальный сервер; остаются произвольные подкаталоги `~` и устройство.
-- **Открыто/блокеры:** реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
-  воспроизведены; Windows-only `win32/handover_tests.rs` обновлён, но не
+- **Открыто/блокеры:** `Effect`/`NativeSurface` через штатный UI на
+  эмуляторе не воспроизведены (`ElementShader` и `SlugText` закрыты
+  2026-12-20, §5e); Windows-only `win32/handover_tests.rs` обновлён, но не
   компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк
   (следующие тесты выносить в отдельный файл); стилистическая заметка к
   `trim_matches` (clippy новых замечаний не дал); armv7hl-реальный desktop не
   собирался; форк опубликован (F1/F4 выполнены).
+- **Ревью 2026-12-20 (§5e):** major про переводы `GpuJob::Failed` в
+  `fail_gpu` (без `note_outlines_unavailable`) исправлен; `InvokeIntent`
+  использует `call_message_with_options` и не декодирует тело ответа;
+  зафиксированы ограничения: процесс-глобальный `OUTLINES`, best-effort
+  reveal (ошибка в stderr, не в UI), `OpenURI` открывает URI каталога, а не
+  выделяет файл; фактическое открытие на устройстве не проверено.
 - **F4-ревью:** blocker'ов нет; учтены замечания: прогрев детекта Авроры в
   `set_linux_display`, комментарий про будущий `wl_output.scale>=2`, фиксация
   ограничений (все окна на экран, скрытый статусбар, устройства не проверены).
@@ -706,6 +862,13 @@ scale и scale окна перемножатся — потребуется пе
   `doc/5.2.2/software_development/guides/keyboard/keyboard`,
   `doc/5.2.2/platform/architecture/peripherals/usb`; протокола Maliit в
   документации нет.
+- Сверка 2026-12-20 (§5e, через MCP `aurora-docs`, версия 5.2.0):
+  `doc/5.2.0/software_development/reference/system_utils/runtime_manager/library/standard_intents`
+  (интент `OpenURI`: открывает URI из `uri`, для `file://` проверяет право
+  чтения, значение не возвращает); интерфейс
+  `ru.omp.RuntimeManager.Intents1.InvokeIntent` (`sa{sv}a{sv}`) и
+  `requestData["uri"]` сверены с `client_api` и референсом
+  `yamusic-rs/aurora/src/sys.rs`.
 - Протокол Maliit: `/tmp/maliit-framework` (upstream `maliit/framework`,
   `dbus_interfaces/*.xml`, `connection/*.cpp`, `input-context/minputcontext.cpp`)
   и эмпирический probe-клиент на эмуляторе (Python ctypes `libdbus-1`):
