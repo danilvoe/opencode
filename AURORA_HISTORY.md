@@ -1171,7 +1171,9 @@ RPM/ELF/подпись/валидатор) и **Emulator** (AuroraOS-5.2.0.180, 
   `SoftwareCpu`) `NativeSurface` не возникает намеренно:
   `TabSurface::draw` использует `pixels_fit` при `cpu_pixels_mode=true`.
 
-### Реальный `Effect` — недостижим в release x86_64
+### Реальный `Effect` — в штатной release x86_64 недостижим
+
+_(Воспроизведён 2026-12-20 в сборке с office-engine — см. следующий раздел.)_
 
 - Egg: `features/egg/src/input.rs` не создаёт live-состояние, пока
   `gpu::on_gpu()` = false, а `ON_GPU` выставляется только в
@@ -1240,3 +1242,94 @@ RPM/ELF/подпись/валидатор) и **Emulator** (AuroraOS-5.2.0.180, 
   `STATUSBAR_VISIBLE`, `qt_surface_extension` не дал результатов
   (внутренние свойства Qt Wayland в документации не описаны); решения по
   ним не принимались.
+
+## 2026-12-20 (продолжение 2) — M1+: реальный `Effect` на эмуляторе через office-engine
+
+**Уровень проверки: Emulator** (AuroraOS-5.2.0.180, x86_64); сборка/RPM —
+**Compiled + Host-run** (RPM, подпись, валидатор). Код порта и форка Rune
+(`060c7caf…`) не менялся; устройство не проверялось.
+
+### Задача
+
+Закрыть оставшийся пункт M1+: воспроизвести реальный `NeedsGpu::Effect` в
+release-сборке `opencode-desktop` x86_64 на эмуляторе и проверить политику F2
+(`CpuFirst::Only` → деградация без эскалации; контрольный `Auto`/GPU →
+`needs_gpu=Effect`).
+
+### Сборка с office-engine
+
+- Штатная release-сборка без env имеет `RELEASE_SOURCE=""`/`TRUST=""`
+  (`features/office/src/engine/source.rs`: release без
+  `OPENCODE_RUNE_BUILD_CHANNEL`; runtime-override `OPENCODE_OFFICE_ENGINE_*`
+  работает только при `debug_assertions`), поэтому движок в ней недостижим.
+- Собрано `./packaging/aurora/build.sh x86_64` с compile-time окружением:
+  `OPENCODE_OFFICE_ENGINE_SOURCE=https://opencode.ai/update/api/dev/office-engine/opencode`,
+  `OPENCODE_OFFICE_ENGINE_TRUST=sha256:cefb50080afab2d62bfbafd9b4719285810bb89554e8882760ef1359b2d04617`,
+  `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-office`,
+  `AURORA_BUILD_JOBS=8`; пересборка после смены env — 1 мин 36 с.
+  dev-фид на момент проверки: версия `0.5.1-11` (`OFFICE_ENGINE_REVISION=11`),
+  `linux-x64` архив 15 608 612 байт, sha256 `cefb5008…04617`.
+  Вариант с `file:///home/defaultuser/...` отклонён `rpm-validator`
+  (`Hardcoded path found`), поэтому для сборки использован HTTPS-источник.
+- Артефакты: бинарник 232 009 824 байт после strip (sha256
+  `af6652f8a3d63e791d7547f6e3b488aae677eaa0a16ab43d41eaaf4f7ec52cf5`);
+  `opencode-cli` без изменений (269 670 576 байт, sha256
+  `ad17f7241abb4b8d564e5fd8e494568262d9dc4690054047b572019dae4f302d`);
+  RPM 221 230 428 байт (sha256
+  `a2c131170e0121a7cd2271f174a477ae5d92759b8e50b573815861d45a1cef74`),
+  подписан test regular, `rpm-validator -p regular` — OK (warning пустой
+  rpath).
+- RPM установлен на эмулятор (`installed: true, verified: true`), sha256
+  установленного бинарника совпал со сборкой; выданы разрешения
+  (`permission grant --all-requested --disable-prompt`).
+
+### Реальный `Effect` и проверка F2
+
+- `--office-check` на установленном бинарнике (файл
+  `~/Documents/office-demo/demo.docx`, минимальный валидный OOXML на 1
+  страницу, 2894 байт): `office: lazy engine configured
+  (https://opencode.ai/update/api/dev/office-engine/opencode)`;
+  `net-trust: read 153 roots from the system store`; движок `0.5.1.11`
+  скачан и установлен в
+  `~/.local/share/ru.lifeteo/opencode/state/co.anomaly.opencode/office-engine/0.5.1.11`;
+  `opened: 1 pages, 0 sheets (1073.0 ms)`. Локальная проба движка на хосте
+  (`--self-check demo.docx`) также дала `1 pages, 0 sheets`.
+- UI-сценарий: фикстура `opencode/packages/desktop/apps/desktop/assets/fixture.json`
+  с проектом `~/Documents/office-demo` и файлом `demo.docx`; прямой запуск
+  установленного бинарника с `--fixture ... --scene session --renderer cpu
+  --no-local-server --launch-trace ... --launch-trace-quit 16000`. Прямой
+  запуск открывает окно за Home — карточка приложения поднята QMP-тапом;
+  затем QMP-клавиши `Ctrl+Alt+P` → `demo.docx` → Enter; плагин
+  `microsoft-office` открыл `demo.docx`, office-engine ответил `Opened` с 1
+  страницей, в панели видна страница файла (белая — реальный растр Vello без
+  GPU не проверялся).
+- **`Only` (`RUNE_CPU_FIRST=only`, `--renderer cpu`):** в trace mark
+  `cpu_first.degraded_paint` (8,169 с), `notes` содержит только
+  `startup.input.first=key`; `cpu_first.needs_gpu`/notes с `needs_gpu`
+  отсутствуют; в stderr нет `needs the GPU`/`no GPU`/`panic`. Окно остаётся на
+  CPU-кадре — F2 для `Effect` (`PaintDegraded + StayOnCpu`) подтверждена в
+  реальном UI.
+- **Контроль (`RUNE_CPU_FIRST=auto`, `--renderer gpu`, `RUNE_GPU_LOG=1`):**
+  в trace mark `cpu_first.needs_gpu` (8,147 с),
+  `notes.cpu_first.needs_gpu=Effect`,
+  `notes.cpu_first.needs_gpu.element=.../office-page-0`, `gpu.window.failed`
+  (старт: `no GPU gave a device`), три попытки GPU; stderr
+  `rune: a frame needs the GPU (Effect, element "...office-page-0"); starting
+  GPU handover`, затем `holding the previous CPU frame (no GPU handover)`.
+  Причина `Effect` подтверждена через реальный элемент `office-page-0`.
+- Наблюдение: `--window-script` на CPU-only окне печатает
+  `rune-script-window`, но события не применялись (по коду
+  `start_window_script` вызывается только в `window/host/draw/frame.rs`);
+  UI-сценарий выполнен QMP-вводом, код Rune не менялся.
+
+### Ограничения и очистка
+
+- `Effect` проверен только в release x86_64 на эмуляторе; `build.sh` по
+  умолчанию не задаёт `OPENCODE_OFFICE_ENGINE_SOURCE`/`TRUST` — для
+  повторения нужны env выше (продуктовое включение office-engine в сборку
+  Авроры не принималось). Реальный растр Vello/GPU, egg (`ON_GPU`), устройства
+  MVK-T2101/armv7hl и TrustPhone T1/aarch64 не проверялись; `OpenURI` на
+  реальном файловом менеджере остаётся открытым.
+- После проверки: пакет снят (`package uninstall`), тестовые файлы/данные на
+  эмуляторе и временные файлы/скриншоты/ассеты на хосте удалены, эмулятор
+  остановлен.

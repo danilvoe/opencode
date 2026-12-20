@@ -162,6 +162,14 @@ cd packaging/aurora
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64) |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli` | готовый каталог с `opencode-cli`/`opencode-cli.version` (опционально; иначе кэш или `fetch-cli.mjs`) |
 
+Для office-просмотра (офисных документов) x86_64-сборку можно выполнить с
+compile-time переменными Cargo
+`OPENCODE_OFFICE_ENGINE_SOURCE=https://opencode.ai/update/api/dev/office-engine/opencode`
+и `OPENCODE_OFFICE_ENGINE_TRUST=sha256:<sha256-архива-linux-x64>` (передаются
+в окружении `build.sh`; по умолчанию не заданы, release-сборка без них движок
+не загружает). Проверено 2026-12-20 с office-engine `0.5.1-11` — см.
+`docs/aurora-desktop.md` §5g и `AURORA_HISTORY.md`.
+
 Полный цикл для эмулятора:
 
 ```sh
@@ -283,6 +291,28 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 
 ## Статус проверок
 
+### 2026-12-20 (продолжение 2) — реальный `Effect` через office-engine (Emulator)
+
+AuroraOS-5.2.0.180 (x86_64); сборка/RPM/R-подпись/валидатор — host
+(Compiled + Host-run); устройство не проверялось; код порта и форка Rune
+(`060c7caf…`) не менялся. Подробности — [`docs/aurora-desktop.md`](../../docs/aurora-desktop.md)
+§5g, `AURORA_HISTORY.md`.
+
+- Сборка `./build.sh x86_64` с compile-time
+  `OPENCODE_OFFICE_ENGINE_SOURCE=https://opencode.ai/update/api/dev/office-engine/opencode`
+  и `OPENCODE_OFFICE_ENGINE_TRUST=sha256:cefb5008…04617` (dev-фид:
+  `0.5.1-11`, архив 15 608 612 байт); бинарник 232 009 824 байт (sha256
+  `af6652f8…`), RPM 221 230 428 байт (sha256 `a2c13117…`), подписан test
+  regular, `rpm-validator -p regular` OK; `file:///home/defaultuser/...`
+  источник отклонён валидатором (`Hardcoded path found`).
+- Приложение скачало/установило office-engine `0.5.1-11`;
+  `--office-check` на минимальном `demo.docx` → `opened: 1 pages, 0 sheets`.
+  В UI (`Ctrl+Alt+P` → `demo.docx` → Enter) получен реальный `.effect`-слот
+  `office-page-0`: `Only` → mark `cpu_first.degraded_paint` без
+  `needs_gpu`; `Auto`/`--renderer gpu` → `notes.cpu_first.needs_gpu=Effect`,
+  `gpu.window.failed`, три GPU-попытки. `build.sh` по умолчанию source/trust
+  не задаёт; растр Vello/GPU и устройства не проверялись.
+
 ### 2026-12-20 — OpenURI/Slug, внешний буфер, NativeSurface, CPU/память и второе окно (Emulator)
 
 AuroraOS-5.2.0.180 (x86_64); устройство не проверялось; код порта/форка в
@@ -306,9 +336,10 @@ AuroraOS-5.2.0.180 (x86_64); устройство не проверялось; �
   `gpu.window.failed`, затем CPU-кадр (≈264 мс). В штатном CPU-only
   `NativeSurface` намеренно не возникает (`cpu_pixels_mode=true`,
   `pixels_fit`).
-- Реальный `Effect` в release x86_64 недостижим: egg требует GPU-кадр,
-  office — движок (`--office-check`: `lazy engine not installed (no published
-  source pinned in this build)`); F2 покрыт unit-тестами Rune.
+- Реальный `Effect` в штатной release x86_64 (без source/trust) недостижим:
+  egg требует GPU-кадр, office — движок (`--office-check`: `lazy engine not
+  installed (no published source pinned in this build)`); воспроизведён
+  2026-12-20 отдельной сборкой с office-engine `0.5.1-11` (см. раздел выше).
 - CPU/память live: desktop `VmRSS` 149 836 кБ / `Pss` 138 070 кБ, CLI
   `VmRSS` 270 516 кБ / `Pss` 262 883 кБ (суммарно RSS ≈ 410,5 МиБ / PSS
   ≈ 391,6 МиБ); простой 10 с ≈0,1 %/0,6 % CPU; `wl_shm`: один
@@ -540,8 +571,9 @@ android-подобный armv7hl userspace, ядро aarch64, glibc 2.38)** — 
 - Открыто/блокеры (историческое состояние на момент F4): `Permissions=Internet`
   добавлен и сверен с `aurora-docs`; доступ к файлам/`UserDirs` и локальный
   сервер/`opencode-cli` закрыты в §5b (2026-12-19); `ElementShader`/`SlugText`
-  проверены, `NativeSurface` воспроизведён, реальный `Effect` в release
-  x86_64 недостижим (egg — GPU, office — движок; 2026-12-20); Windows-only
+  проверены, `NativeSurface` воспроизведён, реальный `Effect` воспроизведён
+  2026-12-20 в сборке с office-engine `0.5.1-11` (egg — GPU; код не
+  менялся); Windows-only
   `win32/handover_tests.rs` не компилировался/не запускался;
   `cpu_first_tests.rs` — 997/1000 строк; стилистическая заметка к
   `trim_matches` (clippy новых замечаний не дал); F1 выполнен: форк

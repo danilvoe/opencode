@@ -863,13 +863,67 @@ scale и scale окна перемножатся — потребуется пе
 
 ### Ограничения §5f
 
-- Устройство не проверялось; `Effect` на release x86_64 недостижим;
-  реальный владелец selection в probe использовал `serial=0` (QtWayland
-  принял; на реальных приложениях будет валидный serial).
+- Устройство не проверялось; реальный владелец selection в probe использовал
+  `serial=0` (QtWayland принял; на реальных приложениях будет валидный serial).
 - `audb tap` оставлял QMP-соединение занятым; для автоматизации
   использовался собственный QMP-скрипт (screendump + multitouch
   `mtt begin/data/end` в `btn touch`). После проверки пакет снят, временные
   файлы/данные удалены, эмулятор остановлен.
+
+## 5g. 2026-12-20 (продолжение 2): реальный `Effect` через office-engine
+
+Уровень: **Emulator** (AuroraOS-5.2.0.180, x86_64) + **Compiled/Host-run**
+(сборка/RPM/подпись/валидатор). Код порта и форка Rune (`060c7caf…`) не
+менялся; устройство не проверялось.
+
+- **Сборка с office-engine:** `./build.sh x86_64` с compile-time
+  `OPENCODE_OFFICE_ENGINE_SOURCE=https://opencode.ai/update/api/dev/office-engine/opencode`,
+  `OPENCODE_OFFICE_ENGINE_TRUST=sha256:cefb50080afab2d62bfbafd9b4719285810bb89554e8882760ef1359b2d04617`,
+  target `/tmp/aurora-target-office` (пересборка 1 мин 36 с). Фид отдал
+  `0.5.1-11` (`OFFICE_ENGINE_REVISION=11`), архив 15 608 612 байт, sha256
+  `cefb5008…04617`. `file:///home/defaultuser/...` отклонён
+  `rpm-validator` (`Hardcoded path found`). Бинарник 232 009 824 байт
+  (sha256 `af6652f8a3d63e791d7547f6e3b488aae677eaa0a16ab43d41eaaf4f7ec52cf5`),
+  `opencode-cli` без изменений (`ad17f724…`), RPM 221 230 428 байт (sha256
+  `a2c131170e0121a7cd2271f174a477ae5d92759b8e50b573815861d45a1cef74`),
+  подписан test regular, `rpm-validator -p regular` — OK.
+- **Движок и документ:** `--office-check
+  ~/Documents/office-demo/demo.docx` (минимальный OOXML, 1 страница) →
+  `office: lazy engine configured (...)`; `net-trust: read 153 roots...`;
+  движок `0.5.1-11` установлен в
+  `~/.local/share/ru.lifeteo/opencode/state/co.anomaly.opencode/office-engine/0.5.1.11`;
+  `opened: 1 pages, 0 sheets (1073.0 ms)`.
+- **UI-сценарий:** fixture-проект `~/Documents/office-demo` с `demo.docx`;
+  прямой запуск с `--fixture ... --scene session --renderer cpu
+  --no-local-server --launch-trace ... --launch-trace-quit 16000`. Окно
+  прямого запуска открывается за Home — карточка поднята QMP-тапом; затем
+  QMP-клавиши `Ctrl+Alt+P` → `demo.docx` → Enter; `microsoft-office`
+  открыл файл, движок вернул `Opened` с 1 страницей, в панели видна белая
+  страница (реальный растр Vello без GPU не проверялся).
+- **`Only` (`RUNE_CPU_FIRST=only`, `--renderer cpu`):** trace mark
+  `cpu_first.degraded_paint` (8,169 с), notes только
+  `startup.input.first=key`; `cpu_first.needs_gpu`/notes с `needs_gpu` нет;
+  в stderr нет `needs the GPU`/`no GPU`/`panic` — F2 для `Effect`
+  (`PaintDegraded + StayOnCpu`) подтверждена в UI.
+- **Контроль (`RUNE_CPU_FIRST=auto`, `--renderer gpu`, `RUNE_GPU_LOG=1`):**
+  trace mark `cpu_first.needs_gpu`, `notes.cpu_first.needs_gpu=Effect`,
+  `notes.cpu_first.needs_gpu.element=.../office-page-0`, `gpu.window.failed`;
+  stderr `rune: a frame needs the GPU (Effect, element "...office-page-0");
+  starting GPU handover`, затем `holding the previous CPU frame (no GPU
+  handover)`. Причина `Effect` подтверждена через реальный `office-page-0`.
+- **Наблюдение:** `--window-script` на CPU-only окне печатал
+  `rune-script-window`, но события не применял (по коду
+  `start_window_script` только в `window/host/draw/frame.rs`); сценарий
+  выполнен QMP-вводом, код не менялся.
+
+### Ограничения §5g
+
+- Только release x86_64/эмулятор; `build.sh` по умолчанию не задаёт
+  `OPENCODE_OFFICE_ENGINE_SOURCE`/`TRUST` (нужны env выше); реальный
+  растр Vello/GPU, egg (`ON_GPU`), устройства и `OpenURI` на реальном
+  файловом менеджере не проверялись.
+- После проверки пакет снят, тестовые файлы/данные эмулятора и временные
+  файлы хоста удалены, эмулятор остановлен.
 
 ## 6. Ограничения и блокеры
 
@@ -904,9 +958,11 @@ scale и scale окна перемножатся — потребуется пе
 - Реальные триггеры: `ElementShader` проверен плагином, `SlugText`
   воспроизведён и закрыт CPU-only фоллбэком (2026-12-20, §5e);
   `NativeSurface` воспроизведён в переходном `render_tier=None`
-  (`--renderer gpu --scene browser`, широкий layout, §5f); `Effect` в release
-  x86_64 недостижим (egg требует GPU-кадр, office — движок:
-  `--office-check`: `not installed`); F2/F3 покрыты unit-тестами Rune и
+  (`--renderer gpu --scene browser`, широкий layout, §5f); `Effect`
+  воспроизведён 2026-12-20 в release-сборке с office-engine `0.5.1-11`
+  (`Only` → `cpu_first.degraded_paint` без `needs_gpu`, `Auto/gpu` →
+  `notes.cpu_first.needs_gpu=Effect`, элемент `office-page-0`, §5g; egg
+  по-прежнему требует GPU-кадр); F2/F3 покрыты unit-тестами Rune и
   существующими degraded-render тестами.
 - Windows-тест обновлён, но не прогонялся; armv7hl-реальный desktop не
   собирался (packaging armv7hl пока MVP); устройство в этой сессии не

@@ -3,8 +3,7 @@
 Обновлено: 2026-12-20. Рабочая ветка — `avrora` в `opencode/`.
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
 в объёме эмулятора x86_64** (остаются устройство/armv7hl/aarch64, Maliit на
-устройстве, реальный `Effect` на сборке с office-engine/GPU и проверка
-OpenURI на устройстве):
+устройстве, Maliit на устройстве, проверка OpenURI на устройстве):
 реальный `opencode-desktop` собран из
 `packages/desktop` и проверен на эмуляторе AuroraOS-5.2.0.180 (x86_64),
 NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
@@ -22,9 +21,10 @@ copy/paste в UI (в приложении), live-диалог no-server, реа�
 `wl_data_source`-probe), воспроизведён реальный `NativeSurface` (переходный
 `render_tier=None` при `--renderer gpu --scene browser`), измерены
 CPU/память и `wl_shm`-слоты (2 из 3 заняты), проверено второе окно на
-`wl_shell` (`File → Новое окно`); реальный `Effect` в release x86_64
-недостижим (egg требует GPU, office — движок, `--office-check`: not
-installed). Форк
+`wl_shell` (`File → Новое окно`); реальный `Effect` воспроизведён
+2026-12-20 в release x86_64 с compile-time `OPENCODE_OFFICE_ENGINE_SOURCE`/
+`TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
+`Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
 ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`
 (F1–F5 и правки 2026-12-20 — `8059394c`/`c9cb91c9`, docs `060c7caf`;
@@ -102,9 +102,9 @@ TrustPhone T1 (USB IP 192.168.2.15) не удалась — после DHCP ус
 композер (фикс `editor_frame` в `session-view`), RPM/подпись/валидация,
 запуск через RuntimeManager/иконку. На 2026-12-20 (продолжение, см. M1+
 ниже) закрыты copy/paste/внешняя вставка, `ElementShader`, `SlugText`,
-`NativeSurface`; `Effect` в release x86_64 недостижим; открыты F6
-(armv7hl/aarch64/устройство/Windows-тест, `Effect` на сборке с office/GPU),
-F7 (гигиена).
+`NativeSurface` и реальный `Effect` (release-сборка с office-engine
+`0.5.1-11`, см. M1+ ниже); открыты F6
+(armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
@@ -274,7 +274,7 @@ F7 (гигиена).
       внешнее чтение буфера обмена не было подтверждено, а `Effect`/
       `NativeSurface` через штатный UI не воспроизводились (см. продолжение
       2026-12-20 ниже: внешняя вставка подтверждена, `NativeSurface`
-      воспроизведён, `Effect` в release x86_64 недостижим).
+      воспроизведён, `Effect` воспроизведён в сборке с office-engine).
 - [x] **Исправления (Compiled + Tested host; Emulator x86_64; форк Rune не
       закоммичен):** в форке `note_outlines_unavailable()` +
       `rune-host` Linux CPU-путь/`fail_gpu` → `FontSmoothing::Slug.support()`
@@ -317,13 +317,11 @@ F7 (гигиена).
         отрисован (`frame.first.presented` ≈ 264 мс). В штатном CPU-only
         режиме `NativeSurface` не возникает намеренно (`cpu_pixels_mode=true`,
         `El::pixels_fit`).
-      - **Реальный `Effect`:** в release x86_64 недостижим: egg требует
-        GPU-кадр (`ON_GPU` выставляется только в `EggGpu::prepare_inner`),
-        office — движок (`--office-check`: `office: lazy engine not installed
-        (no published source pinned in this build)`; `RELEASE_SOURCE=""`,
-        `TRUST=""`, runtime-override только в debug), поэтому
-        `pages::view`/`sheet::view` не рисуют `.effect`-слоты. F2 для
-        `Effect` остаётся покрыт unit-тестами Rune.
+      - **Реальный `Effect`:** в штатной release x86_64 без source/trust
+        недостижим: egg требует GPU-кадр, office — движок (`--office-check`:
+        `office: lazy engine not installed (no published source pinned in this
+        build)`); воспроизведён 2026-12-20 в release-сборке с compile-time
+        office-engine (см. M1+ выше и `docs/aurora-desktop.md` §5g).
       - **CPU/память и `wl_shm` (live, эмулятор):** desktop `VmRSS` 149 836 кБ
         (~146,3 МиБ; `VmHWM` 150 004 кБ; `RssAnon` 17 552 кБ, `RssFile`
         123 284 кБ, `RssShmem` 9 000 кБ; `Pss` 138 070 кБ, 21 поток);
@@ -343,6 +341,34 @@ F7 (гигиена).
         по 13 500 кБ); transient-родителя/позиционирования `wl_shell` не даёт,
         оба окна во весь экран. `BACKGROUND_VISIBLE`/`set_window_flags` не
         отправляются (семантика в `aurora-docs` 5.2.0 не описана).
+
+- [x] **Реальный `Effect` (Emulator x86_64, 2026-12-20; сборка
+      `release-quick` с compile-time `OPENCODE_OFFICE_ENGINE_SOURCE`/
+      `TRUST` + реальный office-engine `0.5.1-11`):** собрано
+      `build.sh x86_64` с `SOURCE=https://opencode.ai/update/api/dev/office-engine/opencode`,
+      `TRUST=sha256:cefb5008…04617`, target `/tmp/aurora-target-office`
+      (пересборка 1 мин 36 с); бинарник 232 009 824 байт (sha256
+      `af6652f8a3d63e791d7547f6e3b488aae677eaa0a16ab43d41eaaf4f7ec52cf5`),
+      RPM 221 230 428 байт (sha256
+      `a2c131170e0121a7cd2271f174a477ae5d92759b8e50b573815861d45a1cef74`),
+      подписан test regular, `rpm-validator -p regular` OK; `file://`
+      источник с `/home/defaultuser/...` отклонён валидатором (`Hardcoded
+      path found`). Движок `0.5.1-11` (архив 15 608 612 байт) установлен
+      приложением; `--office-check` на минимальном `demo.docx` (1 страница) →
+      `opened: 1 pages, 0 sheets (1073.0 ms)`. В UI (`Ctrl+Alt+P` →
+      `demo.docx` → Enter, плагин `microsoft-office`) получен реальный
+      `.effect`-слот `office-page-0`: при `RUNE_CPU_FIRST=only`/`--renderer
+      cpu` — mark `cpu_first.degraded_paint` (8,169 с), notes без
+      `needs_gpu`, stderr без `needs the GPU`/`no GPU`/`panic`; в контроле
+      `RUNE_CPU_FIRST=auto`/`--renderer gpu` — mark `cpu_first.needs_gpu`,
+      `notes.cpu_first.needs_gpu=Effect`,
+      `notes.cpu_first.needs_gpu.element=.../office-page-0`,
+      `gpu.window.failed`, stderr `a frame needs the GPU (Effect, element
+      ".../office-page-0"); starting GPU handover` и `holding the previous
+      CPU frame`. Код порта/форка не менялся; `build.sh` по умолчанию
+      source/trust не задаёт; растр Vello/GPU и устройства не проверялись.
+      Подробности — `AURORA_HISTORY.md` (2026-12-20, продолжение 2),
+      `docs/aurora-desktop.md` §5g.
 
 ## Стратегия деградации эффектов и минимальных правок opencode
 
@@ -384,8 +410,8 @@ F7 (гигиена).
 причин `NeedsGpu` в UI. **Выполнено 2026-12-19:** скан 367 сцен не выявил
 `NeedsGpu`, F2/F3 реализованы в форке (см. «Сделано в M1»). На 2026-12-19
 реальные триггеры в UI ещё не воспроизводились; на 2026-12-20 проверены
-`ElementShader`, `SlugText`, `NativeSurface` (см. M1+ выше), `Effect` в
-release x86_64 недостижим (нужна сборка с office-engine/GPU).
+`ElementShader`, `SlugText`, `NativeSurface` (см. M1+ выше), `Effect`
+воспроизведён в release-сборке с office-engine (см. M1+ выше).
 
 ## Следующие шаги (M1+, после решения оператора)
 
@@ -441,8 +467,9 @@ release x86_64 недостижим (нужна сборка с office-engine/GP
    слотов); `ElementShader` реальный триггер проверен (2026-12-20),
    `SlugText` воспроизведён и исправлен фоллбэком на CPU-only (2026-12-20),
    `NativeSurface` воспроизведён в переходном `render_tier=None` (2026-12-20),
-   `Effect` в release x86_64 недостижим (egg требует GPU, office — движок;
-   `--office-check`: not installed) — открыт для сборки с office-engine/GPU;
+   `Effect` воспроизведён 2026-12-20 в release-сборке с office-engine
+   `0.5.1-11` (`Only` → `cpu_first.degraded_paint` без `needs_gpu`,
+   `Auto/gpu` → `notes.cpu_first.needs_gpu=Effect`, `office-page-0`);
    остаётся проверка `OpenURI`/reveal на реальном файловом менеджере;
    прогнать Windows-only тест `win32/handover_tests.rs` на Windows; проверить
    на реальном устройстве (в сессиях 2026-12-19/20 устройство не
@@ -516,9 +543,10 @@ release x86_64 недостижим (нужна сборка с office-engine/GP
   тестами; реальный `ElementShader` проверен плагином на эмуляторе
   (2026-12-20), `SlugText` воспроизведён и исправлен фоллбэком (2026-12-20),
   `NativeSurface` воспроизведён в переходном `render_tier=None` (2026-12-20),
-  `Effect` в release x86_64 недостижим (egg требует GPU-кадр, office —
-  движок; `--office-check`: `not installed`). Windows-тест обновлён, но не
-  прогонялся.
+  `Effect` воспроизведён 2026-12-20 в release-сборке с office-engine
+  (`Only`: `cpu_first.degraded_paint` без `needs_gpu`; `Auto/gpu`:
+  `notes.cpu_first.needs_gpu=Effect`, элемент `.../office-page-0`; egg
+  по-прежнему требует GPU-кадр). Windows-тест обновлён, но не прогонялся.
 - `Export logs`/reveal на эмуляторе: вызов `OpenURI` доходит до
   RuntimeManager (`InvokeIntent "OpenURI"`), но в образе 5.2.0.180 нет
   `ru.auroraos.intentresolver`/файлового менеджера → `Operation failed`;
@@ -551,8 +579,8 @@ release x86_64 недостижим (нужна сборка с office-engine/GP
   сервер/`opencode-cli` 2.6.3 и XDG-пути песочницы закрыты на эмуляторе
   2026-12-19 (§5b `docs/aurora-desktop.md`); реальные триггеры
   `ElementShader`/`SlugText` проверены, `NativeSurface` воспроизведён
-  (2026-12-20, §5f), `Effect` в release x86_64 недостижим (нужна сборка с
-  office-engine/GPU); открыты Windows-only тест `win32/handover_tests.rs`,
+  (2026-12-20, §5f), `Effect` воспроизведён в release-сборке с office-engine
+  (2026-12-20, §5g); открыты Windows-only тест `win32/handover_tests.rs`,
   лимит `cpu_first_tests.rs` (997/1000 строк — новые тесты выносить),
   стилистическая заметка к `trim_matches` (clippy чист).
 - На эмуляторе 5.2.0.180 нет `journalctl --namespace=apps` (с 5.2.1) —
