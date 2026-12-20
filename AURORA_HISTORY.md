@@ -1807,3 +1807,37 @@ aarch64) выполнен только сбор диагностики под `d
   `/tmp/trace.json`; на хосте удалены временный скрипт диагностики,
   скриншоты, временный target-каталог, копия CLI и временный git-репозиторий
   форка.
+
+## 2026-12-20 — продолжение 7: гигиена Rust-кода и удаление старых артефактов
+
+**Уровень проверки: Compiled** (`cargo clippy` крейта `opencode/aurora`;
+сборка RPM и проверки на устройстве/эмуляторе не запускались).
+
+- Код: `opencode/aurora/src/main.rs` — `State` переведён на
+  `#[derive(Default)]` вместо ручного `impl Default` (замечание
+  `clippy::derivable_impls`; `cargo clippy --no-deps --target
+  x86_64-unknown-linux-gnu -- -D warnings` до правки падал, после — OK).
+- Правила: корневой `AGENTS.md` §2.6 дополнен требованием удалять временные
+  артефакты сборки и проверок по завершении задачи (не трогая чужие кэши
+  `~/.cargo`, `~/.cache` и общие target-каталоги других проектов без явного
+  разрешения); §7 — чек-лист про target-каталоги, временные клоны, копии CLI,
+  мусорные worktree и чистый `git status`; §8.5 — удалять worktree после
+  слияния.
+- `.gitignore`: `opencode/.gitignore` — добавлены `target-*/`, `.cross/`;
+  `opencode/aurora/.gitignore` — `.cross/` (сверено `git check-ignore` для
+  `.cross/x`, `aurora/target-x/x`).
+- Документация: `opencode/aurora/README.md` — актуализирован пин форка Rune
+  (`77f537d6adc4a176a14504d5fb4456b984e0cfde` вместо устаревшего
+  `79bcdb16ec95a662943826f2fd2ac5a7f7746d03`, 3 места), добавлены команды
+  минимальной проверки `cargo check` и `cargo clippy --no-deps ... -- -D
+  warnings`; тем же обновлением устаревшего пина поправлены комментарий
+  `opencode/aurora/Cross.toml` и `opencode/docs/aurora-mvp.md` (2 места;
+  исторические записи в `AURORA_FORK.md`/`AURORA_PLAN.md`/`AURORA_HISTORY.md`
+  не переписывались).
+- Очистка старых артефактов (все gitignored, в git не попадали): удалены
+  `rune-aurora/target` (~46 ГБ), `packages/desktop/target` (~3,4 ГБ),
+  `opencode/aurora/target` (~761 МБ) и `target-cross-armv7hl` (~418 МБ),
+  `opencode/packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` (~1,4 ГБ).
+  Рабочее дерево `opencode/` содержит только изменения этой задачи; в
+  `rune-aurora/` остались только незакоммиченные правки текущей задачи
+  secure IME (не трогались).

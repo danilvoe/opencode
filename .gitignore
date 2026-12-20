@@ -24,6 +24,8 @@ Session.vim
 /opencode.json
 a.out
 target
+target-*/
+.cross/
 .scripts
 .cache
 .direnv/

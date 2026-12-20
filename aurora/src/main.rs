@@ -6,6 +6,8 @@
 //! касаний/кликов. В UI намеренно нет GPU-only элементов (blur, shader,
 //! drop_shadow, mask_linear, motion_blur, backdrop_blur, native_surface,
 //! поворотов не на 90°, Slug-сглаживания шрифтов).
+//!
+//! Проверка: `cargo clippy --no-deps --target x86_64-unknown-linux-gnu -- -D warnings`.
 
 #![forbid(unsafe_code)]
 
@@ -16,14 +18,9 @@ const TITLE: &str = "Rune on Aurora";
 const SUBTITLE: &str = "OpenCode MVP / CPU renderer";
 const WINDOW_SIZE: (f32, f32) = (360.0, 640.0);
 
+#[derive(Default)]
 struct State {
     taps: u32,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        Self { taps: 0 }
-    }
 }
 
 fn view(s: &State, _cx: &mut Cx<State>) -> El {
