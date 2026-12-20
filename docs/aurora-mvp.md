@@ -97,7 +97,7 @@ Vulkan API появился (см. `doc/5.2.0/software_development/guides/vulkan
 `opencode/aurora/Cargo.toml`:
 
 ```toml
-rune = { git = "https://github.com/danilvoe/rune.git", rev = "b23ef826c80ad33bf7a29b7e3de8ce95368c19f2", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "6a3472cc0120e0d77a44a18d697bc9731bbfcbba", default-features = false, features = [
     "cpu-boot", "text-full", "embedded-sans",
 ] }
 ```
@@ -202,19 +202,23 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
   его UI содержит GPU-эффекты/медиа, часть которых на CPU-рендере недоступна.
   На 2026-12-19 он уже собран из `packages/desktop` и запущен на эмуляторе
   x86_64 (CPU-only через форк Rune, NeedsGpu-скан сцен и F2/F3 — см.
-  [`aurora-desktop.md`](aurora-desktop.md)); armv7hl-реальный desktop пока не
-  собирался (там MVP).
+  [`aurora-desktop.md`](aurora-desktop.md)); armv7hl-реальный desktop собран
+  2026-12-20 (F6, см. [`aurora-desktop.md`](aurora-desktop.md) §5j; этот
+  MVP-крейт — исторический спайк, дальше не используется в `build.sh`).
 - Нет Maliit IME (экранная клавиатура) — Rune использует `zwp_text_input_v3`,
   которого на Авроре нет; нужен мост на D-Bus Maliit.
 - `wl_shell` не поддерживает xdg-popup/transient/меню, minimize, wm-state;
   `qt_surface_extension` generic properties (статусбар) и ориентация не
   отправляются.
 - Патч Rune живёт в форке [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora` (от `e0f37acc7267`), закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
-  (F1 выполнен); локальный клон — `rune-aurora/`.
-- armv7hl (MVK-T2101, Aurora 5.1.6) проверен на уровне Device (см. выше);
-  aarch64 (TrustPhone T1, Aurora 5.2.2) ещё не проверялся; окно 360×640 на
-  экране 1200×2000 требует настройки масштаба/геометрии (F4).
+  ветка `aurora` (от `e0f37acc7267`), актуальная закреплённая ревизия —
+  `6a3472cc0120e0d77a44a18d697bc9731bbfcbba` (см. `AURORA_FORK.md`);
+  локальный клон — `rune-aurora/`.
+- История: armv7hl (MVK-T2101, Aurora 5.1.6) проверен на уровне Device для
+  MVP (см. выше); aarch64 (TrustPhone T1, Aurora 5.2.2) и реальный
+  `opencode-desktop` на x86_64/T1/armv7hl проверены позже — см.
+  [`aurora-desktop.md`](aurora-desktop.md) §5h, §5j; окно 360×640/800 требует
+  настройки масштаба/геометрии (F4, закрыто для эмулятора/T1).
 - На 2026-12-19 MCP `aurora-docs` работал с перерывами; для `.desktop`
   реального клиента сверено и добавлено `Permissions=Internet` (сеть); доступ
   к пользовательским файлам/`UserDirs` — отдельная задача (см. `aurora-desktop.md`).

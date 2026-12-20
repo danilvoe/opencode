@@ -1,10 +1,12 @@
 # Кросс-сборка реального opencode-desktop для aarch64 (TrustPhone T1,
-# Aurora 5.2.2, 64-битный userspace, glibc 2.38).
+# Aurora 5.2.2, 64-битный userspace, glibc 2.38) и armv7hl (устройства
+# Aurora 5.1/5.2 с 32-битным userspace, glibc 2.38).
 #
 # Workspace — packages/desktop; build.sh передаёт CROSS_CONFIG=<этот файл>,
-# потому что добавлять Cross.toml в packages/desktop нельзя. Образ
-# opencode-aurora-aarch64 строится из Dockerfile.aarch64 в packaging/aurora
-# (если его ещё нет) и переиспользуется через image (без docker build).
+# потому что добавлять Cross.toml в packages/desktop нельзя. Образы
+# opencode-aurora-aarch64 и opencode-aurora-armv7hl строятся из
+# Dockerfile.aarch64 и Dockerfile.armv7hl в packaging/aurora (если их ещё нет)
+# и переиспользуются через image (без docker build).
 [target.aarch64-unknown-linux-gnu]
 image = "opencode-aurora-aarch64"
 
@@ -18,6 +20,19 @@ passthrough = [
     "AURORA_BUILD_DIR",
     "GHOSTTY_VT_CACHE_DIR",
     "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER",
+    "OPENCODE_OFFICE_ENGINE_SOURCE",
+    "OPENCODE_OFFICE_ENGINE_TRUST",
+]
+volumes = ["AURORA_BUILD_DIR", "GHOSTTY_VT_CACHE_DIR"]
+
+[target.armv7-unknown-linux-gnueabihf]
+image = "opencode-aurora-armv7hl"
+
+[target.armv7-unknown-linux-gnueabihf.env]
+passthrough = [
+    "AURORA_BUILD_DIR",
+    "GHOSTTY_VT_CACHE_DIR",
+    "CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER",
     "OPENCODE_OFFICE_ENGINE_SOURCE",
     "OPENCODE_OFFICE_ENGINE_TRUST",
 ]

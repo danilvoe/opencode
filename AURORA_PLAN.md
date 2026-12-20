@@ -2,10 +2,12 @@
 
 Обновлено: 2026-12-20. Рабочая ветка — `avrora` в `opencode/`.
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
-в объёме эмулятора x86_64 и TrustPhone T1 (Aurora 5.2.2.140, aarch64)**
-(остаются MVK-T2101/5.1.6/armv7hl, реальный desktop для armv7hl и остатки
-внешнего сервера: secure-IME для пароля, SSH-плагин в песочнице, TLS/QR):
-реальный `opencode-desktop` собран из
+в объёме эмулятора x86_64 и TrustPhone T1 (Aurora 5.2.2.140, aarch64)**;
+**F6 (2026-12-20): реальный `opencode-desktop` для armv7hl собран (RPM
+без CLI), TLS/DNS/pairing QR проверены, целевая платформа зафиксирована
+только ОС Аврора** (остаются MVK-T2101/5.1.6/armv7hl Device, SSH-плагин в
+песочнице, `OpenURI` каталога, создание сессии на внешнем сервере, UI-мелочи;
+secure-IME для пароля закрыт F9): реальный `opencode-desktop` собран из
 `packages/desktop` и проверен на эмуляторе AuroraOS-5.2.0.180 (x86_64),
 NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
 UI 2×, `qt_surface_extension`); 2026-12-19 добавлены `Permissions=
@@ -27,8 +29,8 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
-(F1–F5, F9 и правки 2026-12-20 — `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`;
+ветка `aurora`, закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`
+(F1–F5, F7, F9 и правки 2026-12-20 — `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
@@ -67,6 +69,28 @@ passed, `rune-window` — 130 passed, clippy без новых замечани�
 подписаны (`test regular`) и провалидированы; на эмуляторе и T1 в поле
 «Пароль» Maliit остаётся видимой, `audb text "secret123"` даёт 9 bullets,
 Backspace — 8 bullets.
+
+2026-12-20 (продолжение 9, F6, **Compiled/RPM**, **Emulator**, **Device T1**):
+зафиксировано правило «целевая платформа — только ОС Аврора» (`AGENTS.md`
+§1; нецелевые платформы, включая Windows-only тест, вне объёма порта);
+`packaging/aurora/build.sh armv7hl` переведён на реальный
+`opencode-desktop` через `cross` (`packaging/aurora/Dockerfile.armv7hl`,
+`Cross.toml`, `arm-linux-gnueabihf-strip`, без `opencode-cli` — Bun CLI для
+armv7hl не собирается); в общем коде `packages/desktop/crates/terminal/build.rs`
+добавлена цель `armv7-unknown-linux-gnueabihf` → `arm-linux-gnueabihf.2.31`,
+в форке `6a3472cc` исправлен `rune-media-surface` для 32-битного ARM
+(`fd_len`/`dev_ino`), пин поднят в трёх файлах; armv7hl RPM
+`.rpmbuild/RPMS/armv7hl/ru.lifeteo.opencode-0.1.0-1.armv7hl.rpm` 89 413 142
+байт (sha256 `7421e695…`), бинарник 202 884 204 байт (sha256 `fb488bf9…`),
+ELF32 ARM hard-float, `GLIBC max 2.35`, без `libatomic`, `main` экспортирован,
+test regular, `rpm-validator -p regular` OK; **MVK-T2101 был недоступен по
+сети** — Device-проверка осталась открытой. По внешнему серверу на
+эмуляторе проверены TLS через OS root store + имя хоста
+(`https://opencode-f6.local:4443`, зелёный health) и pairing QR-плагин
+(`Pair device`, QR, `Remote access`), на T1 — отказ самоподписанного
+сертификата; SSH-плагин (`firejail --private-bin` скрывает `/usr/bin/ssh`),
+`OpenURI` каталога (`inode/directory`) и создание сессии с провайдером
+остаются открытыми (§5j `docs/aurora-desktop.md`).
 
 ## Цель этапа M0 (спайк)
 
@@ -138,8 +162,11 @@ aarch64).
 запуск через RuntimeManager/иконку. На 2026-12-20 (продолжение, см. M1+
 ниже) закрыты copy/paste/внешняя вставка, `ElementShader`, `SlugText`,
 `NativeSurface` и реальный `Effect` (release-сборка с office-engine
-`0.5.1-11`, см. M1+ ниже); открыты F6
-(armv7hl/aarch64/устройство/Windows-тест), F7 (гигиена).
+`0.5.1-11`, см. M1+ ниже); F6: armv7hl-реальный desktop собран 2026-12-20,
+открыты MVK-T2101 Device, SSH-плагин, `OpenURI` каталога и сессия с
+провайдером; открыта F7 (гигиена); нецелевые платформы (Windows,
+macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) в объём порта не
+входят — целевая платформа только ОС Аврора (корневой `AGENTS.md` §1).
 
 - [x] **Сборка реального `opencode-desktop` (x86_64, host):**
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
@@ -189,7 +216,8 @@ aarch64).
         файлах; `scripts/file-size.sh` errors 0 (`cpu_first.rs` 799 строк,
         `cpu_first_tests.rs` 997); Windows-only `win32/handover_tests.rs`
         обновлён, но не компилировался/не запускался (проверен
-        rustfmt-парсингом); changelog
+        rustfmt-парсингом) — нецелевая платформа, вне объёма порта
+        (`AGENTS.md` §1); changelog
         `rune-aurora/changelog/unreleased/2026-12-19-aurora-cpu-only.md`;
       - оговорки: реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI
         на эмуляторе не воспроизводились; F2 покрыт unit-тестами и
@@ -478,9 +506,10 @@ aarch64).
       window::cpu_first::` — 35 passed; `cargo test -p rune-core --lib` —
       406 passed, 1 ignored; `scripts/file-size.sh` и `folder-shape.sh` —
       errors 0; `cargo check -p opencode-desktop` — OK; `guardrails` —
-      14/14. Изменения в рабочем дереве, без коммита; открытым остаётся
-      только Windows-only `win32/handover_tests.rs`; `cli.rs` занимает
-      800/800 строк (при следующей правке выносить модуль).
+      14/14. Изменения в рабочем дереве, без коммита; Windows-only
+      `win32/handover_tests.rs` — нецелевая платформа, вне объёма порта
+      (`AGENTS.md` §1); `cli.rs` занимает 800/800 строк (при следующей правке
+      выносить модуль).
 
 ## Стратегия деградации эффектов и минимальных правок opencode
 
@@ -579,55 +608,79 @@ aarch64).
    `activationLostEvent` на реальном устройстве. Prompt-текст композера
    opencode исправлен отдельно (см. пункт «Prompt-композер» выше, §5d
    `docs/aurora-desktop.md`).
-5. **F6 — другие платформы и проверки:** armv7hl-реальный `opencode-desktop`
-   (сейчас armv7hl собирает MVP-крейт), **aarch64 (TrustPhone T1, Aurora
-   5.2.2) — закрыто 2026-12-20** (`build.sh aarch64`, `Cross.toml`,
-   `Dockerfile.aarch64`, `opencode-cli` linux-arm64; Device-проверки в §5h);
-   sysroot Platform SDK для pure-Rust desktop не понадобился (glibc 2.35 из
-   Ubuntu 22.04 ≤ 2.38, Rune dlopen Wayland/xkb). На эмуляторе 2026-12-20
-   измерены CPU/память полного desktop и `wl_shm`-слоты; `ElementShader`,
-   `SlugText`, `NativeSurface`, `Effect` проверены на эмуляторе
-   (`Effect` — с office-engine `0.5.1-11`); остаётся проверка `OpenURI`/
-   reveal на реальном файловом менеджере (на T1 выявлена ошибка
-   `inode/directory`), прогнать Windows-only тест
-   `win32/handover_tests.rs` на Windows; проверить MVK-T2101/5.1.6/armv7hl.
+5. **F6 — платформы и проверки (2026-12-20, §5j `docs/aurora-desktop.md`):**
+   - **Целевая платформа — только ОС Аврора** (`AGENTS.md` §1):
+     Windows/macOS/обычный Linux/`wasm32`/мобильные в объём порта не входят;
+     их сборка/поломка не проблема, Windows-only тест
+     `win32/handover_tests.rs` — не блокер (не компилировался/не запускался).
+   - **armv7hl-реальный `opencode-desktop` — собрано 2026-12-20:**
+     `build.sh armv7hl` теперь собирает `packages/desktop` через `cross`
+     (`Cross.toml`, `Dockerfile.armv7hl`, образ `opencode-aurora-armv7hl`,
+     linker `arm-linux-gnueabihf-gcc-12`, `arm-linux-gnueabihf-strip`), без
+     встроенного `opencode-cli` (Bun CLI для armv7hl не собирается — только
+     внешний сервер). В общем коде: `crates/terminal/build.rs` —
+     `armv7-unknown-linux-gnueabihf` → `arm-linux-gnueabihf.2.31` для
+     `libghostty-vt.a`; в форке Rune `6a3472cc` — `rune-media-surface`
+     `fd_len`/`dev_ino` для 32-битного ARM. RPM собран/подписан/провалидирован,
+     ELF32/ARM/hard-float/GLIBC ≤ 2.38/`main` проверены; пин поднят на
+     `6a3472cc…`. **MVK-T2101** (192.168.2.45) в сессии был недоступен по сети
+     — установка/запуск на устройстве не проверялись.
+   - **aarch64 (TrustPhone T1, Aurora 5.2.2) — закрыто 2026-12-20**
+     (`build.sh aarch64`, `Cross.toml`, `Dockerfile.aarch64`, `opencode-cli`
+     linux-arm64; Device-проверки в §5h). Sysroot Platform SDK для pure-Rust
+     desktop не понадобился (glibc 2.35 из Ubuntu 22.04 ≤ 2.38, Rune dlopen
+     Wayland/xkb).
+   - На эмуляторе 2026-12-20 измерены CPU/память полного desktop и
+     `wl_shm`-слоты; `ElementShader`, `SlugText`, `NativeSurface`, `Effect`
+     проверены на эмуляторе (`Effect` — с office-engine `0.5.1-11`).
+   - **Остаётся:** Device-проверка MVK-T2101/5.1.6/armv7hl; `OpenURI`/reveal
+     на реальном файловом менеджере (на T1 ошибка `inode/directory`);
+     SSH-плагин в песочнице (`ssh: Permission denied`); создание сессии на
+     внешнем сервере с провайдером; UI-мелочи (обрезка строки метода на
+     360 pt, английские fallback-тексты, футер под Maliit в режиме пароля).
 6. **Подключение к внешнему/удалённому серверу — частично проверено
-   (2026-12-20, продолжение 4, §5i `docs/aurora-desktop.md`):** выполнены
-   на эмуляторе x86_64 (AuroraOS-5.2.0.180) и TrustPhone T1 (5.2.2):
+   (2026-12-20, §5i/§5j `docs/aurora-desktop.md`):** выполнены на эмуляторе
+   x86_64 (AuroraOS-5.2.0.180) и TrustPhone T1 (5.2.2):
    - **Pairing-ссылка:** закрыто для T1 и эмулятора (ссылка
      `/auth/connect/<code>` → токен, зелёный health, одноразовость кода:
      401 и сообщение об истечении).
    - **Сеть в песочнице:** доступность не-loopback IP из firejail
      подтверждена (T1 → `192.168.2.6:4096` по RNDIS; эмулятор →
-     `10.0.2.15:4098`); DNS/имя хоста и интернет не проверялись.
+     `10.0.2.15:4098`).
    - **По адресу + паролю:** логика/health/сохранение проверены на
-     эмуляторе (включая неверный пароль и невалидный URL; корректный
-     пароль введён через временный `uinput`-хелпер); secure-IME закрыт
+     эмуляторе (включая неверный пароль и невалидный URL); secure-IME закрыт
      правкой F9 (2026-12-20): коммит `b23ef826` в форке запушен, пин поднят,
      RPM пересобраны, на эмуляторе и T1 в поле «Пароль» Maliit остаётся
      видимой, `commitString` вводит символы (9 bullets), Backspace удаляет
      (8 bullets). Хранение — SQLite `opencode.sqlite`
      (`opencode.global.dat`/`server`), не `servers.json`.
-   - **HTTPS/сертификаты:** не проверялось (TLS до удалённого сервера через
-     OS root store, самоподписанный сертификат); сверить с `aurora-docs`
-     5.2.0 (`desktop_requirements`, `security_profiles`).
+   - **HTTPS/TLS и DNS (2026-12-20, §5j):** самоподписанный сертификат T1
+     отвергает (`curl` exit 60, приложение — «Не удалось подключиться к
+     серверу»); на эмуляторе CA добавлен в OS root store
+     (`/etc/pki/ca-trust/source/anchors` + `update-ca-trust`), сервер
+     `https://opencode-f6.local:4443` (TLS-прокси `socat` → `opencode-cli`,
+     имя через `/etc/hosts`) — карточка зелёная/healthy. Публичный DNS и
+     внешний интернет не проверялись.
    - **Мультисервер:** закрыто для T1/эмулятора: свой sidecar + внешний,
      переключение проекта между серверами (T1), health-индикаторы
      red↔green (T1), «Отключить/включить локальный сервер» (эмулятор),
      редактирование/переименование (`HostTest`) и удаление с тостом.
      Создание/открытие новой сессии на внешнем сервере (нужен провайдер)
      не проверялось.
-   - **Pairing QR-плагин (`Settings › Pairing`, OpenTunnel):** не
-     проверялся.
+   - **Pairing QR-плагин (`Settings › Pairing`, OpenTunnel) — проверен
+     2026-12-20 на эмуляторе (§5j):** `Pair device` поднимает remote access,
+     показывает QR-код (`Expires in 4:39`, кнопки `Edit`/`Refresh`/
+     `Copy link`), переключатель `Remote access` становится включённым.
+     Сканирование QR другим устройством/сквозной туннель не проверялись.
    - **SSH-плагин (`plugins/ssh`):** диалог «Добавить SSH-сервер» работает,
      но запуск `ssh` в песочнице падает: «OpenSSH не найден…», детали
      `ssh: Permission denied (os error 13)` при наличии `/usr/bin/ssh`
-     (похоже на firejail `--private-bin=ru.lifeteo.opencode`); нужно
-     отдельно разобрать песочницу/`private-bin` и проверить Askpass/
-     `ControlMaster`/`-L`; WSL — только Windows.
+     (firejail запускает приложение с `--private-bin=ru.lifeteo.opencode`,
+     `/usr/bin/ssh` скрыт); нужно отдельно разобрать песочницу/bundled ssh и
+     проверить Askpass/`ControlMaster`/`-L`; WSL — только Windows (нецелевая
+     платформа).
    - **Итог:** записан в `AURORA_HISTORY.md` и `docs/aurora-desktop.md`
-     §5i (Emulator/Device); на armv7hl — после появления Bun CLI/сети на
-     устройстве.
+     §5i/§5j (Emulator/Device).
 7. **F8 — синхронизация форка Rune с upstream (открыто 2026-12-20;
    после закрытия F6/F7, отдельным этапом).** Не смешивать с
    функциональными правками: сначала довести до конца текущие задачи
@@ -698,24 +751,30 @@ aarch64).
   Ограничения: для armv7hl Bun CLI не собирается; суммарный RSS desktop+CLI
   на T1 ~0,4–0,6 ГБ (бюджет памяти Rune ~200 МБ относится к desktop без
   Bun-сервера); не проверялось на MVK-T2101/5.1.6/armv7hl.
-- **Внешний/удалённый сервер (частично проверен 2026-12-20, §5i):**
-  pairing-ссылка, адрес+пароль (логика/health), мультисервер, health,
-  отключение локального сервера, удаление/переименование проверены на
-  эмуляторе и T1. Блокеры/открыто: SSH-плагин в песочнице получает
-  `ssh: Permission denied (os error 13)`; не проверялись TLS/HTTPS через
-  OS root store, pairing QR-плагин/OpenTunnel, DNS/имя хоста, создание
-  сессии на внешнем сервере, MVK/armv7hl (пункт 6 «Следующих шагов»).
+- **Внешний/удалённый сервер (проверен 2026-12-20, §5i/§5j):**
+  pairing-ссылка, адрес+пароль (логика/health, secure-IME F9),
+  мультисервер, health, отключение локального сервера,
+  удаление/переименование проверены на эмуляторе и T1; в §5j на эмуляторе
+  проверены TLS через OS root store + имя хоста (`/etc/hosts`, зелёный
+  health) и pairing QR-плагин (`Pair device`, QR, `Remote access`), на T1 —
+  отказ самоподписанного сертификата. Открыто: SSH-плагин в песочнице
+  получает `ssh: Permission denied (os error 13)` (`firejail --private-bin`
+  скрывает `/usr/bin/ssh`); `OpenURI` каталога на T1 — `inode/directory`;
+  не проверялись создание сессии на внешнем сервере (нужен провайдер),
+  публичный DNS/интернет, сквозной OpenTunnel/сканирование QR, MVK/armv7hl
+  (пункт 6 «Следующих шагов»).
 - **Доступ к файлам:** `UserDirs` покрывает стандартные каталоги
   (`~/Documents`, `~/Downloads`, `~/Public`, `~/Music`, `~/Pictures`,
   `~/Videos`); произвольные подкаталоги `~` (например, `~/code`) песочницей
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
-  (F1–F5, F9 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
+  ветка `aurora`, ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`
+  (F1–F5, F7, F9 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
   Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
-  `b23ef826`). Пин обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
-  `packaging/aurora/build.sh`; RPM x86_64/aarch64 пересобраны и проверены на
+  `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`). Пин обновлён в
+  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
+  RPM x86_64/aarch64 пересобраны и проверены на
   эмуляторе и T1.
 - **Дрейф базы форка от апстрима:** `aurora` стоит на `e0f37acc…`, а
   `anomalyco/rune` `dev` на 2026-12-20 — `6778d546…` (+673 коммита). Без
@@ -740,7 +799,8 @@ aarch64).
   `Effect` воспроизведён 2026-12-20 в release-сборке с office-engine
   (`Only`: `cpu_first.degraded_paint` без `needs_gpu`; `Auto/gpu`:
   `notes.cpu_first.needs_gpu=Effect`, элемент `.../office-page-0`; egg
-  по-прежнему требует GPU-кадр). Windows-тест обновлён, но не прогонялся.
+  по-прежнему требует GPU-кадр). Windows-тест — нецелевая платформа, вне
+  объёма порта (`AGENTS.md` §1).
 - `Export logs`/reveal на эмуляторе: вызов `OpenURI` доходит до
   RuntimeManager (`InvokeIntent "OpenURI"`), но в образе 5.2.0.180 нет
   `ru.auroraos.intentresolver`/файлового менеджера → `Operation failed`;
@@ -756,14 +816,18 @@ aarch64).
   Остаются MVK-T2101/5.1.6/armv7hl, скрытый статусбар требует safe-area
   отступа для показа и пересмотр 2× text scale при будущем
   `wl_output.scale>=2`.
-- armv7hl-реальный `opencode-desktop` не собирался (packaging armv7hl пока
-  MVP); aarch64 (TrustPhone T1, 5.2.2.140) собран и проверен на уровне
-  Device 2026-12-20 (`build.sh aarch64`, `Cross.toml`, `Dockerfile.aarch64`,
-  `opencode-cli` linux-arm64; §5h `docs/aurora-desktop.md`); на T1
-  `/home` noexec + IMA appraisal — `cli.rs` запускает bundled CLI из
-  `/opt/app/.../libexec` напрямую. MVK-T2101 (5.1.6/armv7hl) и эмулятор
-  после правки `cli.rs` не перепроверялись; в сессии 2026-12-19 TrustPhone
-  T1 по USB получил DHCP, но не отвечал на ARP/ICMP, SSH был недоступен.
+- armv7hl-реальный `opencode-desktop` собран 2026-12-20 (§5j
+  `docs/aurora-desktop.md`: `build.sh armv7hl`, `Dockerfile.armv7hl`,
+  `Cross.toml`, `terminal/build.rs`, форк `6a3472cc`; RPM без `opencode-cli`,
+  ELF32/ARM/hard-float/GLIBC 2.35/без `libatomic`/`main`, test regular,
+  валидатор OK); **MVK-T2101 (5.1.6/armv7hl) не проверялся** — устройство
+  192.168.2.45 было недоступно по сети. aarch64 (TrustPhone T1, 5.2.2.140)
+  собран и проверен на уровне Device 2026-12-20 (`build.sh aarch64`,
+  `Cross.toml`, `Dockerfile.aarch64`, `opencode-cli` linux-arm64; §5h
+  `docs/aurora-desktop.md`); на T1 `/home` noexec + IMA appraisal — `cli.rs`
+  запускает bundled CLI из `/opt/app/.../libexec` напрямую. Эмулятор после
+  правки `cli.rs` перепроверен (§5i/§5j); в сессии 2026-12-19 TrustPhone T1
+  по USB получил DHCP, но не отвечал на ARP/ICMP, SSH был недоступен.
 - F5 Maliit IME: форк закоммичен `baca8d1e` и запушен (docs-коммит
   `868ca7c5`), пин обновлён на `baca8d1e…` в `opencode/aurora/Cargo.toml`/
   `Cargo.lock` и `packaging/aurora/build.sh`. На TrustPhone T1 протокол
@@ -785,8 +849,8 @@ aarch64).
   (2026-12-20, §5f), `Effect` воспроизведён в release-сборке с office-engine
   (2026-12-20, §5g); закрыты 2026-12-20 (host): `cpu_first_tests.rs`
   (939 строк, Aurora-тесты — в `cpu_first_aurora_tests.rs`) и `trim_matches`;
-  открыт только Windows-only тест `win32/handover_tests.rs` (нужен
-  Windows-таргет/стенд).
+  Windows-only тест `win32/handover_tests.rs` — нецелевая платформа, вне
+  объёма порта (`AGENTS.md` §1), Windows-стенд не требуется.
 - На эмуляторе 5.2.0.180 нет `journalctl --namespace=apps` (с 5.2.1) —
   логи смотреть обычным журналом/`audb logs`.
 - MVP-проверки 2026-12-18 (эмулятор и Device MVK-T2101) остаются в силе;

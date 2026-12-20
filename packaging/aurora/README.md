@@ -6,7 +6,7 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`) с `Permissions=Internet;UserDirs`,
+  `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`) с `Permissions=Internet;UserDirs`,
   встроенным `opencode-cli` 2.6.3 (локальный сервер), XDG-путями в
   whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
   `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
@@ -29,8 +29,13 @@
   §5h); старые staged-копии CLI, созданные прежней версией, на Авроре сами
   не подчищаются (`staged_binary=None`) — учитывать при обновлении;
 - **armv7hl** — реальные устройства Aurora 5.1/5.2 с 32-битным userspace:
-  пока MVP-крейт `opencode/aurora` (`opencode-aurora-mvp`), cross-сборка
-  (проверено на **MVK-T2101, Aurora 5.1.6.110**).
+  тот же реальный `opencode-desktop` через `cross` и образ
+  `opencode-aurora-armv7hl` (`Dockerfile.armv7hl`, Ubuntu 22.04 + GCC 12
+  armhf, glibc 2.35), без встроенного `opencode-cli` (Bun CLI для armv7hl не
+  собирается — приложение работает с внешним сервером). Ранее здесь
+  собирался MVP-крейт `opencode/aurora` (исторический спайк, на MVK-T2101
+  проверен 2026-12-18); реальный desktop для armv7hl собран 2026-12-20
+  (§5j `docs/aurora-desktop.md`).
 
 Подробный отчёт по реальному `opencode-desktop` на эмуляторе и TrustPhone
 T1 — [`docs/aurora-desktop.md`](../../docs/aurora-desktop.md).
@@ -42,22 +47,23 @@ packaging/aurora/
   build.sh                                сборка бинарника → RPM (PSDK) → подпись → валидация → (audb)
   README.md                               этот файл
   Cross.toml, Dockerfile.aarch64          cross-сборка opencode-desktop для aarch64 (образ opencode-aurora-aarch64)
+  Dockerfile.armv7hl                      cross-сборка opencode-desktop для armv7hl (образ opencode-aurora-armv7hl)
   rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 0.1.0-1
   rpm/ru.lifeteo.opencode.desktop         .desktop приложения
   rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
-  .aurora-build/                          генерируется при сборке x86_64/aarch64 (в git не коммитится)
+  .aurora-build/                          генерируется при сборке x86_64/aarch64/armv7hl (в git не коммитится)
 ```
 
-При x86_64-сборке в игнорируемом `.aurora-build/` создаются
+При сборке в игнорируемом `.aurora-build/` создаются
 `cargo-aurora-desktop.toml` (config для Cargo) и копия upstream-файла
-`packages/desktop/Cargo.lock` в `.aurora-build/Cargo.lock`. При aarch64-сборке
-эти же файлы монтируются в контейнер `cross` по тому же пути (`volumes` в
-`Cross.toml`); туда же монтируется кэш Zig/Ghostty (`GHOSTTY_VT_CACHE_DIR`).
+`packages/desktop/Cargo.lock` в `.aurora-build/Cargo.lock`. При
+aarch64/armv7hl-сборке эти же файлы монтируются в контейнер `cross` по тому
+же пути (`volumes` в `Cross.toml`); туда же монтируется кэш Zig/Ghostty
+(`GHOSTTY_VT_CACHE_DIR`).
 
-Кросс-сборка armv7hl лежит рядом с крейтом в `opencode/aurora/`:
-`Cross.toml` и `Dockerfile.armv7hl` (Ubuntu 22.04 + GCC 12 armhf, glibc 2.35 —
-не новее 2.38 на устройстве, добавлен `git` для загрузки git-зависимости
-форка); монтирование локального path-каталога больше не требуется.
+Кросс-сборка armv7hl — `Cross.toml` и `Dockerfile.armv7hl` в этом каталоге
+(Ubuntu 22.04 + GCC 12 armhf, glibc 2.35 — не новее 2.38 на устройстве,
+добавлен `git` для загрузки git-зависимости форка, `libatomic1-armhf-cross`).
 
 Артефакты сборки (`bin/`, `.rpmbuild/`, `.rpmtmp/`, `.aurora-build/`,
 `aurora/target*/`) в git не коммитятся.
@@ -68,14 +74,15 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` (локальный клон не обязателен; нужен
+  закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` и `aarch64` 19 прямых git-зависимостей Rune (включая
     `rune-kit-core` и `rune-theme-opencode`) перенаправляются на форк через
     `[patch."https://github.com/anomalyco/rune"]` в сгенерированном
     config-файле (`{ git = URL, rev = REV }`);
-  - для `armv7hl` `opencode/aurora` зависит от форка git-зависимостью
-    (`Cargo.toml`/`Cargo.lock`).
+  - для `armv7hl` реальный `opencode-desktop` подключает форк тем же
+    config-патчем, что x86_64/aarch64 (исторический MVP-крейт `opencode/aurora`
+    зависит от форка git-зависимостью в своих `Cargo.toml`/`Cargo.lock`).
 - Для `x86_64`: свободное место под target-каталог (~3,4 ГБ для холодной
   сборки; при нехватке места на диске домашнего каталога задайте
   `AURORA_DESKTOP_TARGET_DIR` на внешний каталог). Внешняя зависимость
@@ -101,9 +108,14 @@ packaging/aurora/
   `opencode-cli` 2.6.3 (x86_64 ~270 МБ, aarch64 ~263 МБ, Bun single-file) и
   файл версии. Хостовый `strip` (binutils 2.41) не понимает AArch64 — для aarch64
   десктоп стрипается `aarch64-linux-gnu-strip` из образа; CLI не стрипается.
-- Для `armv7hl`: `cross` 0.2.5+ и Docker; образ
-  `opencode/aurora/Dockerfile.armv7hl` собирается автоматически; в контейнере
-  нужен доступ к GitHub/cargo-кэшу форка (`git` установлен в образе).
+- Для `armv7hl`: `cross` 0.2.5+, Docker и rustup-target
+  `armv7-unknown-linux-gnueabihf` для тулчейна `1.99.1`
+  (`rustup target add armv7-unknown-linux-gnueabihf --toolchain 1.99.1`);
+  образ `opencode-aurora-armv7hl` собирается из `Dockerfile.armv7hl`, если
+  его нет. Нужны доступ к GitHub/cargo-кэшу форка, кэш Zig/Ghostty
+  (`AURORA_GHOSTTY_CACHE_DIR`; `libghostty-vt.a` для armv7hl собирается при
+  первой сборке) и target ~3,4 ГБ. `opencode-cli` для armv7hl не нужен и не
+  собирается.
 - Platform SDK Авроры: `rpmbuild`, `rpmsign-external`, `rpm-validator`
   (по умолчанию `$HOME/AuroraPlatformSDK/sdks/aurora_psdk`, переопределяется `PSDK_DIR`).
   Хостовый `rpmbuild` (ALT) не используется: он пишет заголовок, несовместимый
@@ -126,16 +138,16 @@ packaging/aurora/
 cd packaging/aurora
 ./build.sh            # x86_64, эмулятор: реальный opencode-desktop (по умолчанию)
 ./build.sh aarch64    # aarch64, TrustPhone T1/Aurora 5.2: реальный opencode-desktop (cross)
-./build.sh armv7hl    # armv7hl, устройства Aurora 5.1/5.2: ответвление MVP (cross)
+./build.sh armv7hl    # armv7hl, устройства Aurora 5.1/5.2: реальный opencode-desktop (cross, без CLI)
 ```
 
 Шаги `build.sh`:
 
 1. Проверяет `cargo`/`rustc`, инструменты PSDK и (при подписи) наличие
-   ключа/сертификата; для `armv7hl` — наличие `cross` (Docker используется
-   `cross`), для `aarch64` — `cross` и Docker (`docker build`/strip);
-   для `aarch64` при отсутствии образа `opencode-aurora-aarch64` собирает его
-   из `Dockerfile.aarch64`.
+   ключа/сертификата; для `aarch64` и `armv7hl` — наличие `cross` и Docker
+   (`docker build`/strip); при отсутствии образа `opencode-aurora-aarch64`
+   собирает его из `Dockerfile.aarch64`, а `opencode-aurora-armv7hl` — из
+   `Dockerfile.armv7hl`.
 2. Собирает бинарник:
    - `x86_64` — реальный `opencode-desktop` из `packages/desktop` (дефолтные
      фичи, профиль `release-quick`, тулчейн `1.99.1`):
@@ -143,7 +155,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` для 19 прямых git-зависимостей Rune (включая
+       `rev = 6a3472cc0120e0d77a44a18d697bc9731bbfcbba` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -159,10 +171,10 @@ cd packaging/aurora
      `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes, `--config <config>`
      внутри контейнера); артефакт —
      `<target>/aarch64-unknown-linux-gnu/release-quick/opencode-desktop`;
-   - `armv7hl` — MVP-крейт `opencode/aurora`:
-     `CARGO_TARGET_DIR=opencode/aurora/target-cross-armv7hl cross
-     build --release --target armv7-unknown-linux-gnueabihf`, артефакт в
-     `target-cross-armv7hl/armv7-unknown-linux-gnueabihf/release/opencode-aurora-mvp`.
+   - `armv7hl` — тот же реальный `opencode-desktop` через `cross`
+     (`CROSS_CONFIG=Cross.toml`, `CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc-12`,
+     `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes, `--config <config>`);
+     артефакт — `<target>/armv7-unknown-linux-gnueabihf/release-quick/opencode-desktop`.
 3. Копирует бинарник в `packaging/aurora/bin/<arch>/ru.lifeteo.opencode`.
 4. Проверяет ELF: `file`, `readelf -d` (`NEEDED`), `readelf --version-info`
    (максимум `GLIBC_*` ≤ 2.38, `GLIBCXX_*` ≤ 3.4.30 — если `GLIBCXX`
@@ -173,13 +185,14 @@ cd packaging/aurora
    проверяется встроенный `opencode-cli` (`GLIBC <= 2.38`, для aarch64 —
    `ELF64`/`AArch64`/интерпретатор; `--version` запускается только на
    x86_64-хосте) и десктоп стрипается (`strip`/`aarch64-linux-gnu-strip`),
-   `opencode-cli` не стрипается.
+   `opencode-cli` не стрипается; для armv7hl десктоп стрипается
+   `arm-linux-gnueabihf-strip` из образа, `opencode-cli` в пакет не входит.
 5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
    `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
    `--target "$ARCH"`:
    `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-0.1.0-1.<arch>.rpm`.
-   Для `armv7hl` хост-`strip` не понимает ARM-ELF и печатает безвредное
-   предупреждение — бинарник уже stripped профилем cargo.
+   Для всех архитектур `__strip` заменён на `/bin/true` (десктоп уже stripped
+   выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
    `OPENSSL_ENGINES` из PSDK и печатает `rpmsign-external dump`.
 7. Валидирует `rpm-validator -p regular`.
@@ -196,14 +209,15 @@ cd packaging/aurora
 | `AURORA_INSTALL=1` | `0` | `audb --device "$AURORA_DEVICE" package install <rpm>` |
 | `AURORA_RUN=1` | `0` | `audb --device "$AURORA_DEVICE" app stop` + `app launch ru.lifeteo.opencode` |
 | `AURORA_DEVICE` | `emulator` | устройство в конфиге `audb` (например `mvk`/`phone`) |
-| `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` (x86_64), `opencode/aurora/target-cross-aarch64` (aarch64) | target-каталог `opencode-desktop`; относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
+| `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` (x86_64), `opencode/aurora/target-cross-aarch64` (aarch64), `opencode/aurora/target-cross-armv7hl` (armv7hl) | target-каталог `opencode-desktop`; относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` (`CARGO_BUILD_JOBS`) |
-| `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64 |
-| `AURORA_RUNE_FORK_REV` | `b23ef826…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64/armv7hl |
+| `AURORA_RUNE_FORK_REV` | `6a3472cc…` | закреплённая ревизия ветки `aurora` форка Rune |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64/aarch64) |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
-| `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64 `cross` (монтируется в контейнер) |
+| `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64/armv7hl `cross` (монтируется в контейнер) |
 | `AURORA_AARCH64_CROSS_IMAGE` | `opencode-aurora-aarch64` | Docker-образ `cross` для aarch64 (из `Dockerfile.aarch64`) |
+| `AURORA_ARMV7HL_CROSS_IMAGE` | `opencode-aurora-armv7hl` | Docker-образ `cross` для armv7hl (из `Dockerfile.armv7hl`) |
 
 Для office-просмотра (офисных документов) x86_64-сборку можно выполнить с
 compile-time переменными Cargo
@@ -269,12 +283,11 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 выбирает CPU-only (F3), в журнале нет `rune: no GPU`/`needs the GPU`, в
 картах процесса нет `libvulkan`/`libEGL`/`libGLES`.
 
-Для armv7hl (MVP-ответвление) ожидаемые маркеры в журнале:
-
-- `RUNE_AURORA_MVP_START version=0.1.0 window=360x640 renderer=cpu-only`;
-- `RUNE_AURORA_MVP_ENV WAYLAND_DISPLAY=...`, `XDG_RUNTIME_DIR=...`, `HOME=...`;
-- `RUNE_AURORA_MVP_TAP 1`, `RUNE_AURORA_MVP_TAP 2`, ... — по нажатию на
-  кнопку `Taps: N`.
+Для armv7hl это реальный `opencode-desktop` без `opencode-cli`: в журнале нет
+`rune: no GPU`/`needs the GPU`/`RUNE_AURORA_MVP_*`, локальный сервер не
+запускается (экран «Сервер OpenCode не найден» или подключение к внешнему
+серверу); маркеры MVP-крейта `RUNE_AURORA_MVP_*` относятся только к
+историческому `opencode/aurora`.
 
 Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<release>/`;
 `rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
@@ -650,8 +663,9 @@ AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. �
   потребует safe-area отступа);
   реальные триггеры `Effect`/`ElementShader`/`SlugText`
   в UI на эмуляторе не воспроизведены; Windows-only тест обновлён, но не
-  компилировался/не запускался; armv7hl-реальный `opencode-desktop` не
-  собирался (armv7hl пока MVP); устройство не проверялось.
+  компилировался/не запускался (нецелевая платформа, вне объёма порта);
+  armv7hl-реальный `opencode-desktop` тогда не собирался (собран 2026-12-20,
+  см. §5j `docs/aurora-desktop.md`); устройство не проверялось.
 
 ### 2026-12-18 — MVP на эмуляторе AuroraOS-5.2.0.180 (x86_64), Emulator
 
@@ -725,7 +739,8 @@ android-подобный armv7hl userspace, ядро aarch64, glibc 2.38)** — 
   проверены, `NativeSurface` воспроизведён, реальный `Effect` воспроизведён
   2026-12-20 в сборке с office-engine `0.5.1-11` (egg — GPU; код не
   менялся); Windows-only
-  `win32/handover_tests.rs` не компилировался/не запускался;
+  `win32/handover_tests.rs` не компилировался/не запускался (нецелевая
+  платформа, вне объёма порта);
   `cpu_first_tests.rs` — 997/1000 строк; стилистическая заметка к
   `trim_matches` (clippy новых замечаний не дал); F1 выполнен: форк
   `danilvoe/rune`, ветка `aurora`, ревизия закреплена.

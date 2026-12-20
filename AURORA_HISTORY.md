@@ -2036,3 +2036,110 @@ x86_64) и Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).** MVK-T2101
   скриншоты `/tmp/f9*.png`; на эмуляторе и T1 приложения остановлены,
   пакеты оставлены установленными (T1 — с выданными правами). Ключи/
   сертификаты не печатались.
+
+## 2026-12-20 — продолжение 9: F6 — платформа только Аврора, armv7hl desktop, TLS/DNS/QR
+
+### Правило платформы
+
+- Корневой `AGENTS.md` (§1 и связанные пункты §2.2–2.5, §2.10, §7, §8.4,
+  §8.6): целевая платформа порта — **только ОС Аврора**; если приложение или
+  форк Rune из нашего дерева не собирается/не работает на других платформах
+  (Windows, macOS, обычный Linux вне `ID=auroraos`, `wasm32`, Android, iOS) —
+  это не проблема, не дефект и не блокер; собирать/тестировать нецелевые
+  платформы не нужно. Изоляция аврорских веток под `running_on_aurora()`/cfg
+  остаётся предпочтительной ради merge апстрима. Windows-only
+  `win32/handover_tests.rs` переведён в «вне объёма порта» в планах,
+  `AURORA_FORK.md`, `docs/aurora-desktop.md` и `rune-aurora/AURORA_PLAN.md`.
+
+### armv7hl: реальный `opencode-desktop` (Compiled + RPM, без CLI)
+
+- `packaging/aurora/build.sh`: ветка `armv7hl` переведена на реальный
+  `opencode-desktop` (`cross`, `release-quick`), как `aarch64`:
+  `BIN_SRC=$DESKTOP_TARGET_DIR/armv7-unknown-linux-gnueabihf/release-quick/opencode-desktop`,
+  `DESKTOP_TARGET_DIR` по умолчанию `opencode/aurora/target-cross-armv7hl`,
+  `CROSS_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_IMAGE=opencode-aurora-armv7hl`,
+  `CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc-12`,
+  `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` экспортируются в `cross`;
+  strip — `arm-linux-gnueabihf-strip` из образа; `__strip /bin/true` для
+  rpmbuild на всех архитектурах; проверка `main` после strip для всех
+  архитектур; `opencode-cli` для armv7hl не собирается/не входит.
+- Новые `packaging/aurora/Dockerfile.armv7hl` (Ubuntu 22.04 + GCC 12 armhf,
+  glibc 2.35, `libatomic1-armhf-cross`, multiarch amd64+armhf) и блок
+  `[target.armv7-unknown-linux-gnueabihf]` в `packaging/aurora/Cross.toml`.
+- Общий код `packages/desktop/crates/terminal/build.rs`: в `zig_target()`
+  добавлен `"armv7-unknown-linux-gnueabihf" => Ok("arm-linux-gnueabihf.2.31")`;
+  `libghostty-vt.a` для armv7hl собран Zig 0.17 и закэширован
+  (`~/.cache/seer/ghostty-vt/ghostty-…-arm-linux-gnueabihf.2.31-releasefast`).
+- Форк Rune `6a3472cc` (`Аврора: собрать rune-media-surface под armv7hl`):
+  `crates/rune-media-surface/src/native_surface/linux.rs` — `fd_len:
+  i64::from(len)`, `dev_ino = Some((u64::from(st.st_dev),
+  u64::from(st.st_ino)))`; changelog
+  `changelog/unreleased/2026-12-20-aurora-armv7hl-build.md`. Проверки:
+  `cargo check -p rune-media-surface` и `--target armv7-unknown-linux-gnueabihf`
+  — OK; `scripts/file-size.sh` errors 0; коммит запушен в `origin/aurora`;
+  пин синхронно поднят на `6a3472cc0120e0d77a44a18d697bc9731bbfcbba` в
+  `opencode/aurora/Cargo.toml`, `aurora/Cargo.lock`,
+  `packaging/aurora/build.sh`.
+- Сборка `AURORA_DESKTOP_TARGET_DIR=/tmp/…/target-armv7 AURORA_BUILD_JOBS=12
+  ./build.sh armv7hl` — успешно: бинарник 202 884 204 байт (sha256
+  `fb488bf958bb82a8d9051a205ffaa7337b01c7edb2c946ff742941ebee2fac9f`);
+  ELF32 PIE ARM EABI5 hard-float, `/lib/ld-linux-armhf.so.3`, `NEEDED` —
+  `libgcc_s.so.1`/`libm.so.6`/`libc.so.6`/`ld-linux-armhf.so.3` (без
+  `libatomic`), `GLIBC max 2.35`, `GLIBCXX` не требуется, `main`
+  экспортирован, stripped; RPM 89 413 142 байт (sha256
+  `7421e695b6ed009e17aa65bb5eeab88f05be7c0ab8699df106b5079411294394`),
+  test regular, `rpm-validator -p regular` OK (warning — пустой rpath);
+  содержимое RPM — `/usr/bin/ru.lifeteo.opencode`, `.desktop`, иконки (без
+  `opencode-cli`).
+- **MVK-T2101** (`192.168.2.45`, Aurora 5.1.6.110, armv7hl) был недоступен по
+  сети (ping — 100 % loss, SSH недоступен): установка/запуск на устройстве не
+  выполнялись, Device-проверка остаётся открытой. Требуется developer-сертификат
+  (тестовый regular на 5.1.6 отозван).
+
+### Внешний сервер: TLS/DNS/pairing QR (Emulator x86_64 + Device T1)
+
+- Стенд: хостовый `opencode-cli 2.6.3 serve --hostname 0.0.0.0 --port 4096`,
+  `socat OPENSSL-LISTEN:4443 … TCP:127.0.0.1:4096`, CA + серверный сертификат
+  с SAN `IP:192.168.2.6,IP:10.0.2.2,DNS:opencode-f6.local`.
+- **T1:** самоподписанный сертификат отвергнут: `curl https://192.168.2.6:4443/api/info`
+  — `curl failed to verify the legitimacy of the server` (exit 60); в
+  приложении поле URL `https://192.168.2.6:4443` + пароль — «Не удалось
+  подключиться к серверу».
+- **Эмулятор:** CA добавлен в OS root store
+  (`/etc/pki/ca-trust/source/anchors/opencode-f6-ca.crt` + `update-ca-trust
+  extract`), в `/etc/hosts` гостя — `10.0.2.2 opencode-f6.local`; в
+  приложении «Добавить сервер › Использовать пароль» URL
+  `https://opencode-f6.local:4443` + пароль → сервер сохранён, карточка
+  зелёная/healthy. Публичный DNS и внешний интернет не проверялись.
+- **Pairing QR-плагин (`Settings › Pairing`, эмулятор):** `Pair device` →
+  «Setting up remote access…» → QR-код, `Expires in 4:39`, кнопки
+  `Edit`/`Refresh`/`Copy link`, переключатель `Remote access` включается.
+  Сканирование QR другим устройством и сквозной OpenTunnel не проверялись.
+- **SSH-плагин:** без изменений — «OpenSSH не найден…» (`ssh: Permission
+  denied (os error 13)`); на эмуляторе подтверждено, что RuntimeManager
+  запускает приложение через `firejail … --private-bin=ru.lifeteo.opencode`,
+  поэтому `/usr/bin/ssh` скрыт; нужен bundled ssh или иной профиль песочницы.
+- **`OpenURI`/reveal:** на T1 по-прежнему `inode/directory` для каталога
+  `~/Downloads`; **создание сессии на внешнем сервере** (нужен провайдер) не
+  проверялось. Источник по Авроре (`aurora-docs` MCP, index `docs`,
+  2026-12-20): `doc/sdk/app_development/work/sandbox` (Firejail),
+  `doc/software_development/reference/system_utils/runtime_manager/library/standard_intents`
+  (`OpenURI`); `desktop_requirements` по прямому пути не открылся, новых
+  разрешений `.desktop` не добавлялось.
+
+### Проверки/ревью и очистка
+
+- `git diff --check` в `opencode` и `rune-aurora` — чисто; форк
+  `scripts/file-size.sh` — errors 0; независимое ревью diff — находки закрыты
+  (пароль стенда убран из документации, активные пины/README/статусы
+  обновлены, комментарии Dockerfile исправлены).
+- Очистка: остановлены хостовые `socat`/`opencode-cli`, с эмулятора удалены
+  CA (`/etc/pki/ca-trust/source/anchors/opencode-f6-ca.crt`, `update-ca-trust
+  extract`) и запись `opencode-f6.local` в `/etc/hosts`; тестовые серверы
+  удалены из списков на эмуляторе и T1; T1 приложение остановлено (как до
+  проверки), эмулятор возвращён к установленному приложению; удалены
+  временный каталог стенда (`$TMP/f6`), скриншоты, кэш-проверка
+  `rune-check`, target-каталог `target-armv7` и артефакты
+  `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}`;
+  `~/.cache/seer/ghostty-vt` (общий кэш, добавлен armv7hl-артефакт)
+  оставлен. Ключи/сертификаты не печатались.

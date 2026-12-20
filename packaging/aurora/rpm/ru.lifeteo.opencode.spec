@@ -1,13 +1,15 @@
 # Пакет Rune-приложения OpenCode для ОС Аврора (эмулятор x86_64,
 # устройства aarch64 под Aurora 5.2 и armv7hl под Aurora 5.1/5.2).
 #
-# Бинарник собирается заранее (x86_64/aarch64 — opencode-desktop из
-# packages/desktop с форком Rune; armv7hl — MVP-крейт opencode/aurora) и
-# копируется build.sh в bin/<arch>/ru.lifeteo.opencode. Для x86_64 и aarch64
-# в пакет также входит встроенный opencode-cli (bin/<arch>/opencode-cli):
-# валидатор разрешает дополнительные исполняемые файлы только в
-# /usr/libexec/<пакет>/. Каталог /usr/bin пакет не содержит: валидатор
-# запрещает прямое владение им, в %files указан только сам файл.
+# Бинарник собирается заранее (x86_64/aarch64/armv7hl — opencode-desktop из
+# packages/desktop с форком Rune) и копируется build.sh в
+# bin/<arch>/ru.lifeteo.opencode. Для x86_64 и aarch64 в пакет также входит
+# встроенный opencode-cli (bin/<arch>/opencode-cli): валидатор разрешает
+# дополнительные исполняемые файлы только в /usr/libexec/<пакет>/. Для
+# armv7hl Bun CLI не собирается, поэтому opencode-cli в пакет не входит
+# (приложение на armv7hl работает с внешним сервером). Каталог /usr/bin пакет
+# не содержит: валидатор запрещает прямое владение им, в %files указан только
+# сам файл.
 #
 # /manifest.json в пакет не кладётся: для 5.2.0.180 он не обязателен, а
 # валидатор 5.1 отвергает корневой манифест. Один RPM ставится на обе версии.
@@ -25,15 +27,17 @@ AutoReqProv:    no
 
 %description
 OpenCode на фреймворке Rune для ОС Аврора на CPU-рендере (wl_shell +
-CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 и
-aarch64-устройствах Aurora 5.2 — приложение opencode-desktop со встроенным
-opencode-cli, на armv7hl — MVP-сборка Rune.
+CpuFirst::Only): приложение opencode-desktop для x86_64-эмулятора
+AuroraOS-5.2.0.180, aarch64-устройств Aurora 5.2 (со встроенным
+opencode-cli) и armv7hl-устройств Aurora 5.1/5.2 (без встроенного
+opencode-cli — работа с внешним сервером).
 
 %description -l ru
 OpenCode на фреймворке Rune для ОС Аврора на CPU-рендере (wl_shell +
-CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 и
-aarch64-устройствах Aurora 5.2 — приложение opencode-desktop со встроенным
-opencode-cli, на armv7hl — MVP-сборка Rune.
+CpuFirst::Only): приложение opencode-desktop для x86_64-эмулятора
+AuroraOS-5.2.0.180, aarch64-устройств Aurora 5.2 (со встроенным
+opencode-cli) и armv7hl-устройств Aurora 5.1/5.2 (без встроенного
+opencode-cli — работа с внешним сервером).
 
 %prep
 %build

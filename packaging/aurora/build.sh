@@ -2,11 +2,13 @@
 # Сборка приложения OpenCode (Rune) для ОС Аврора и RPM:
 #   x86_64 — эмулятор AuroraOS-5.2.0.180: реальный opencode-desktop
 #            (packages/desktop) с форком Rune https://github.com/danilvoe/rune.git
-#            (ветка aurora, ревизия b23ef826c80ad33bf7a29b7e3de8ce95368c19f2) через config-патч Cargo;
+#            (ветка aurora, ревизия 6a3472cc0120e0d77a44a18d697bc9731bbfcbba) через config-патч Cargo;
 #   aarch64 — устройства Aurora 5.2 (TrustPhone T1): тот же реальный opencode-desktop
 #            через cross и образ opencode-aurora-aarch64 (Dockerfile.aarch64);
 #   armv7hl — устройства Aurora 5.1/5.2 (MVK-T2101 и др., 32-битный userspace):
-#            пока MVP-крейт opencode/aurora (cross build).
+#            тот же реальный opencode-desktop через cross и образ
+#            opencode-aurora-armv7hl (Dockerfile.armv7hl); без встроенного
+#            opencode-cli (Bun CLI для armv7hl не собирается — только внешний сервер).
 #
 #   ./build.sh                 # x86_64 (по умолчанию): cargo build → rpmbuild PSDK → подпись → валидация
 #   ./build.sh aarch64         # aarch64: cross build → rpmbuild PSDK → подпись → валидация
@@ -17,12 +19,13 @@
 #   AURORA_RUN=1 ./build.sh      # остановить и заново запустить приложение в эмуляторе
 #   AURORA_DEVICE=mvk AURORA_INSTALL=1 AURORA_RUN=1 ./build.sh armv7hl  # установка/запуск на устройстве
 #
-# Для armv7hl нужны cross (0.2.5+) и Docker; для aarch64 — cross (0.2.5+),
-# Docker и rustup-target aarch64-unknown-linux-gnu тулчейна 1.99.1
-# (`rustup target add aarch64-unknown-linux-gnu --toolchain 1.99.1`); тулчейн
-# Rust 1.99.1 закреплён в packages/desktop/rust-toolchain.toml. Сборка идёт в
-# target-cross-aarch64 (можно вынести AURORA_DESKTOP_TARGET_DIR), отдельно от
-# нативного target/.
+# Для aarch64 и armv7hl нужны cross (0.2.5+), Docker и rustup-target
+# соответствующей архитектуры тулчейна 1.99.1
+# (`rustup target add aarch64-unknown-linux-gnu --toolchain 1.99.1`,
+#  `rustup target add armv7-unknown-linux-gnueabihf --toolchain 1.99.1`);
+# тулчейн Rust 1.99.1 закреплён в packages/desktop/rust-toolchain.toml.
+# Сборка идёт в target-cross-aarch64 / target-cross-armv7hl (можно вынести
+# AURORA_DESKTOP_TARGET_DIR), отдельно от нативного target/.
 #
 # Переменные:
 #   AURORA_DEVICE  устройство для audb (по умолчанию emulator; например mvk/phone)
@@ -35,20 +38,22 @@
 #   AURORA_RUN     остановить и запустить приложение через audb (по умолчанию 0)
 #   AURORA_DESKTOP_TARGET_DIR  target-каталог opencode-desktop
 #                   (по умолчанию opencode/aurora/target-desktop для x86_64,
-#                    opencode/aurora/target-cross-aarch64 для aarch64;
-#                    armv7hl собирает MVP-крейт в opencode/aurora/target-cross-armv7hl)
+#                    opencode/aurora/target-cross-aarch64 для aarch64,
+#                    opencode/aurora/target-cross-armv7hl для armv7hl)
 #   AURORA_BUILD_JOBS  число параллельных задач cargo (по умолчанию 8)
 #   AURORA_RUNE_FORK_URL  URL форка Rune (по умолчанию https://github.com/danilvoe/rune.git)
 #   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
-#                   (по умолчанию b23ef826c80ad33bf7a29b7e3de8ce95368c19f2)
+#                   (по умолчанию 6a3472cc0120e0d77a44a18d697bc9731bbfcbba)
 #   AURORA_CLI_VERSION  версия встроенного opencode-cli (x86_64/aarch64)
 #                   (по умолчанию из opencode/packages/cli/package.json)
 #   AURORA_CLI_DIR  готовый каталог с opencode-cli/opencode-cli.version
 #                   (опционально; по умолчанию $AURORA_BUILD_DIR/opencode-cli-<arch>)
-#   AURORA_GHOSTTY_CACHE_DIR  кэш Zig/Ghostty для aarch64 cross-сборки
+#   AURORA_GHOSTTY_CACHE_DIR  кэш Zig/Ghostty для cross-сборки (aarch64/armv7hl)
 #                   (по умолчанию $HOME/.cache/seer/ghostty-vt)
 #   AURORA_AARCH64_CROSS_IMAGE  Docker-образ cross для aarch64
 #                   (по умолчанию opencode-aurora-aarch64 из Dockerfile.aarch64)
+#   AURORA_ARMV7HL_CROSS_IMAGE  Docker-образ cross для armv7hl
+#                   (по умолчанию opencode-aurora-armv7hl из Dockerfile.armv7hl)
 #
 # Содержимое ключей и сертификатов не печатается.
 
@@ -63,10 +68,11 @@ APP_DIR="$OPENCODE_ROOT/aurora"
 DESKTOP_DIR="$OPENCODE_ROOT/packages/desktop"
 RUNE_FORK_URL="${AURORA_RUNE_FORK_URL:-https://github.com/danilvoe/rune.git}"
 RUNE_FORK_BRANCH="aurora"
-RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-b23ef826c80ad33bf7a29b7e3de8ce95368c19f2}"
+RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-6a3472cc0120e0d77a44a18d697bc9731bbfcbba}"
 AURORA_BUILD_DIR="$ROOT/.aurora-build"
 BUILD_JOBS="${AURORA_BUILD_JOBS:-8}"
 AARCH64_CROSS_IMAGE="${AURORA_AARCH64_CROSS_IMAGE:-opencode-aurora-aarch64}"
+ARMV7HL_CROSS_IMAGE="${AURORA_ARMV7HL_CROSS_IMAGE:-opencode-aurora-armv7hl}"
 GHOSTTY_CACHE_DIR="${AURORA_GHOSTTY_CACHE_DIR:-$HOME/.cache/seer/ghostty-vt}"
 
 die() {
@@ -89,9 +95,9 @@ case "$ARCH" in
     armv7hl)
         RUST_TARGET="armv7-unknown-linux-gnueabihf"
         TARGET_DIR="$APP_DIR/target-cross-armv7hl"
-        DESKTOP_TARGET_DIR="${AURORA_DESKTOP_TARGET_DIR:-$APP_DIR/target-desktop}"
+        DESKTOP_TARGET_DIR="${AURORA_DESKTOP_TARGET_DIR:-$APP_DIR/target-cross-armv7hl}"
         ;;
-    *) die "поддерживается x86_64 (эмулятор), aarch64 (TrustPhone и др. Aurora 5.2) и armv7hl (устройства Aurora 5.1/5.2), получено: $ARCH" ;;
+    *) die "поддерживается x86_64 (эмулятор), aarch64 (TrustPhone и др. Aurora 5.2) и armv7hl (устройства Aurora 5.1/5.2, реальный opencode-desktop), получено: $ARCH" ;;
 esac
 case "$DESKTOP_TARGET_DIR" in
     /*) ;;
@@ -125,6 +131,13 @@ if [ "$ARCH" = "aarch64" ]; then
         docker build -f "$ROOT/Dockerfile.aarch64" -t "$AARCH64_CROSS_IMAGE" "$ROOT/rpm" || die "не удалось собрать $AARCH64_CROSS_IMAGE из $ROOT/Dockerfile.aarch64"
     fi
 fi
+if [ "$ARCH" = "armv7hl" ]; then
+    command -v docker >/dev/null || die "docker не найден в PATH (нужен для cross и arm-linux-gnueabihf-strip)"
+    if ! docker image inspect "$ARMV7HL_CROSS_IMAGE" >/dev/null 2>&1; then
+        echo "==> сборка Docker-образа $ARMV7HL_CROSS_IMAGE (Dockerfile.armv7hl)"
+        docker build -f "$ROOT/Dockerfile.armv7hl" -t "$ARMV7HL_CROSS_IMAGE" "$ROOT/rpm" || die "не удалось собрать $ARMV7HL_CROSS_IMAGE из $ROOT/Dockerfile.armv7hl"
+    fi
+fi
 [ -x "$psdk_rpmbuild" ] || die "не найден rpmbuild из Platform SDK: $psdk_rpmbuild (задайте PSDK_DIR)"
 if [ "$SIGN" = "1" ]; then
     [ -x "$sign_tool" ] || die "не найден rpmsign-external: $sign_tool (задайте PSDK_DIR или AURORA_SIGN=0)"
@@ -136,88 +149,83 @@ if [ "$VALIDATE" = "1" ]; then
 fi
 
 echo "==> cargo: $(cargo --version), $(rustc --version)"
-if [ "$ARCH" = "armv7hl" ]; then
-    echo "==> cross: $(cross --version 2>/dev/null | head -n1 || true)"
-    echo "==> сборка opencode/aurora ($RUST_TARGET, cross, Rune CPU-only, форк $RUNE_FORK_BRANCH@$RUNE_FORK_REV)"
-    # opencode/aurora зависит от форка Rune по git-зависимости (ветка/ревизия
-    # закреплены в Cargo.toml); локальный path-каталог не нужен.
-    (cd "$APP_DIR" && CARGO_TARGET_DIR="$TARGET_DIR" cross build --release --target "$RUST_TARGET")
+if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "armv7hl" ]; then
+    BUILD_MODE="cross"
 else
+    BUILD_MODE="нативно"
+fi
+echo "==> сборка opencode-desktop ($RUST_TARGET, $BUILD_MODE, Rune CPU-only, форк $RUNE_FORK_BRANCH@$RUNE_FORK_REV)"
+[ -f "$DESKTOP_DIR/Cargo.toml" ] || die "не найден workspace opencode-desktop: $DESKTOP_DIR/Cargo.toml"
+[ -f "$DESKTOP_DIR/Cargo.lock" ] || die "не найден lock-файл opencode-desktop: $DESKTOP_DIR/Cargo.lock"
+mkdir -p "$AURORA_BUILD_DIR"
+# Конфиг-патч Cargo не меняет packages/desktop/Cargo.toml и Cargo.lock:
+# 19 прямых git-зависимостей Rune перенаправляются на форк
+# $RUNE_FORK_URL (ветка $RUNE_FORK_BRANCH, закреплённая ревизия $RUNE_FORK_REV),
+# а lock-файл копируется из апстрима в отдельный путь
+# (resolver.lockfile-path), чтобы сохранить версии остальных зависимостей.
+CONFIG="$AURORA_BUILD_DIR/cargo-aurora-desktop.toml"
+: > "$CONFIG"
+printf '[resolver]\nlockfile-path = "%s/Cargo.lock"\n\n' "$AURORA_BUILD_DIR" >> "$CONFIG"
+printf '[patch."https://github.com/anomalyco/rune"]\n' >> "$CONFIG"
+add_rune_patch() {
+    local name="$1"
+    printf '%s = { git = "%s", rev = "%s" }\n' "$name" "$RUNE_FORK_URL" "$RUNE_FORK_REV" >> "$CONFIG"
+}
+add_rune_patch rune
+add_rune_patch rune-codecs
+add_rune_patch rune-core
+add_rune_patch rune-deflate
+add_rune_patch rune-jpeg
+add_rune_patch rune-json
+add_rune_patch rune-markdown
+add_rune_patch rune-text
+add_rune_patch rune-kit-core
+add_rune_patch rune-theme-opencode
+add_rune_patch rune-i18n
+add_rune_patch procwatch
+add_rune_patch rune-knobs
+add_rune_patch rune-mac
+add_rune_patch rune-notify
+add_rune_patch rune-perf-monitor
+add_rune_patch rune-register
+add_rune_patch rune-psychoscript
+add_rune_patch rune-update
+cp "$DESKTOP_DIR/Cargo.lock" "$AURORA_BUILD_DIR/Cargo.lock"
+# --export-dynamic нужен для экспорта main (silica-qt5 booster и rpm-validator).
+if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "armv7hl" ]; then
+    # cross видит только workspace packages/desktop и пути из volumes в
+    # Cross.toml: .aurora-build (config + lock) и кэш Zig/Ghostty должны
+    # быть экспортированы и смонтированы по тем же абсолютным путям.
+    export AURORA_BUILD_DIR
+    export GHOSTTY_VT_CACHE_DIR="$GHOSTTY_CACHE_DIR"
+    mkdir -p "$GHOSTTY_VT_CACHE_DIR"
     if [ "$ARCH" = "aarch64" ]; then
-        BUILD_MODE="cross"
+        export CROSS_TARGET_AARCH64_UNKNOWN_LINUX_GNU_IMAGE="$AARCH64_CROSS_IMAGE"
+        export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="aarch64-linux-gnu-gcc-12"
     else
-        BUILD_MODE="нативно"
+        export CROSS_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_IMAGE="$ARMV7HL_CROSS_IMAGE"
+        export CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER="arm-linux-gnueabihf-gcc-12"
     fi
-    echo "==> сборка opencode-desktop ($RUST_TARGET, $BUILD_MODE, Rune CPU-only, форк $RUNE_FORK_BRANCH@$RUNE_FORK_REV)"
-    [ -f "$DESKTOP_DIR/Cargo.toml" ] || die "не найден workspace opencode-desktop: $DESKTOP_DIR/Cargo.toml"
-    [ -f "$DESKTOP_DIR/Cargo.lock" ] || die "не найден lock-файл opencode-desktop: $DESKTOP_DIR/Cargo.lock"
-    mkdir -p "$AURORA_BUILD_DIR"
-    # Конфиг-патч Cargo не меняет packages/desktop/Cargo.toml и Cargo.lock:
-    # 19 прямых git-зависимостей Rune перенаправляются на форк
-    # $RUNE_FORK_URL (ветка $RUNE_FORK_BRANCH, закреплённая ревизия $RUNE_FORK_REV),
-    # а lock-файл копируется из апстрима в отдельный путь
-    # (resolver.lockfile-path), чтобы сохранить версии остальных зависимостей.
-    CONFIG="$AURORA_BUILD_DIR/cargo-aurora-desktop.toml"
-    : > "$CONFIG"
-    printf '[resolver]\nlockfile-path = "%s/Cargo.lock"\n\n' "$AURORA_BUILD_DIR" >> "$CONFIG"
-    printf '[patch."https://github.com/anomalyco/rune"]\n' >> "$CONFIG"
-    add_rune_patch() {
-        local name="$1"
-        printf '%s = { git = "%s", rev = "%s" }\n' "$name" "$RUNE_FORK_URL" "$RUNE_FORK_REV" >> "$CONFIG"
-    }
-    add_rune_patch rune
-    add_rune_patch rune-codecs
-    add_rune_patch rune-core
-    add_rune_patch rune-deflate
-    add_rune_patch rune-jpeg
-    add_rune_patch rune-json
-    add_rune_patch rune-markdown
-    add_rune_patch rune-text
-    add_rune_patch rune-kit-core
-    add_rune_patch rune-theme-opencode
-    add_rune_patch rune-i18n
-    add_rune_patch procwatch
-    add_rune_patch rune-knobs
-    add_rune_patch rune-mac
-    add_rune_patch rune-notify
-    add_rune_patch rune-perf-monitor
-    add_rune_patch rune-register
-    add_rune_patch rune-psychoscript
-    add_rune_patch rune-update
-    cp "$DESKTOP_DIR/Cargo.lock" "$AURORA_BUILD_DIR/Cargo.lock"
-    # --export-dynamic нужен для экспорта main (silica-qt5 booster и rpm-validator).
-    if [ "$ARCH" = "aarch64" ]; then
-        # cross видит только workspace packages/desktop и пути из volumes в
-        # Cross.toml: .aurora-build (config + lock) и кэш Zig/Ghostty должны
-        # быть экспортированы и смонтированы по тем же абсолютным путям.
-        export AURORA_BUILD_DIR
-        export GHOSTTY_VT_CACHE_DIR="$GHOSTTY_CACHE_DIR"
-        mkdir -p "$GHOSTTY_VT_CACHE_DIR"
-        (cd "$DESKTOP_DIR" && \
-            CROSS_CONFIG="$ROOT/Cross.toml" \
-            CROSS_TARGET_AARCH64_UNKNOWN_LINUX_GNU_IMAGE="$AARCH64_CROSS_IMAGE" \
-            CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="aarch64-linux-gnu-gcc-12" \
-            CARGO_TARGET_DIR="$DESKTOP_TARGET_DIR" \
-            CARGO_BUILD_JOBS="$BUILD_JOBS" \
-            CARGO_TERM_COLOR=never \
-            RUSTFLAGS="-C link-arg=-Wl,--export-dynamic" \
-            cross build --target "$RUST_TARGET" --config "$CONFIG" -p opencode-desktop --profile release-quick)
-    else
-        (cd "$DESKTOP_DIR" && \
-            CARGO_TARGET_DIR="$DESKTOP_TARGET_DIR" \
-            CARGO_BUILD_JOBS="$BUILD_JOBS" \
-            CARGO_TERM_COLOR=never \
-            RUSTFLAGS="-C link-arg=-Wl,--export-dynamic" \
-            cargo --config "$CONFIG" build -p opencode-desktop --profile release-quick)
-    fi
+    (cd "$DESKTOP_DIR" && \
+        CROSS_CONFIG="$ROOT/Cross.toml" \
+        CARGO_TARGET_DIR="$DESKTOP_TARGET_DIR" \
+        CARGO_BUILD_JOBS="$BUILD_JOBS" \
+        CARGO_TERM_COLOR=never \
+        RUSTFLAGS="-C link-arg=-Wl,--export-dynamic" \
+        cross build --target "$RUST_TARGET" --config "$CONFIG" -p opencode-desktop --profile release-quick)
+else
+    (cd "$DESKTOP_DIR" && \
+        CARGO_TARGET_DIR="$DESKTOP_TARGET_DIR" \
+        CARGO_BUILD_JOBS="$BUILD_JOBS" \
+        CARGO_TERM_COLOR=never \
+        RUSTFLAGS="-C link-arg=-Wl,--export-dynamic" \
+        cargo --config "$CONFIG" build -p opencode-desktop --profile release-quick)
 fi
 
 if [ "$ARCH" = "x86_64" ]; then
     BIN_SRC="$DESKTOP_TARGET_DIR/release-quick/opencode-desktop"
-elif [ "$ARCH" = "aarch64" ]; then
-    BIN_SRC="$DESKTOP_TARGET_DIR/$RUST_TARGET/release-quick/opencode-desktop"
 else
-    BIN_SRC="$TARGET_DIR/$RUST_TARGET/release/opencode-aurora-mvp"
+    BIN_SRC="$DESKTOP_TARGET_DIR/$RUST_TARGET/release-quick/opencode-desktop"
 fi
 [ -f "$BIN_SRC" ] || die "после сборки не найден бинарник: $BIN_SRC"
 mkdir -p "$ROOT/bin/$ARCH"
@@ -355,23 +363,33 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
     fi
     cli_glibc_versions="$(readelf --version-info "$CLI_BIN" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -u || true)"
     check_max_version GLIBC "$cli_glibc_versions" 2.38
-
-    # opencode-desktop стрипаем отдельно до rpmbuild (как upstream package-linux.sh
-    # с --export-dynamic): экспортированный main в .dynsym должен сохраниться.
-    if [ "$ARCH" = "x86_64" ]; then
-        command -v strip >/dev/null || die "strip не найден в PATH (binutils)"
-        strip --strip-unneeded "$BIN"
-    else
-        # Хостовый strip (binutils 2.41) не поддерживает AArch64 — стрипаем
-        # кросс-инструментом из того же образа, что и cross-сборка.
-        docker run --rm --user "$(id -u):$(id -g)" \
-            -v "$(dirname "$BIN"):$(dirname "$BIN")" \
-            "$AARCH64_CROSS_IMAGE" \
-            aarch64-linux-gnu-strip --strip-unneeded "$BIN"
-    fi
-    readelf -Ws "$BIN" | grep -E ' main$' >/dev/null || die "после strip у $BIN пропал экспортированный символ main"
-    echo "==> после strip: $BIN ($(stat -c%s "$BIN") байт), main экспортирован"
 fi
+
+# opencode-desktop стрипаем отдельно до rpmbuild (как upstream package-linux.sh
+# с --export-dynamic): экспортированный main в .dynsym должен сохраниться.
+if [ "$ARCH" = "x86_64" ]; then
+    command -v strip >/dev/null || die "strip не найден в PATH (binutils)"
+    strip --strip-unneeded "$BIN"
+else
+    # Хостовый strip (binutils 2.41) не поддерживает AArch64/ARM — стрипаем
+    # кросс-инструментом из того же образа, что и cross-сборка.
+    case "$ARCH" in
+        aarch64)
+            strip_image="$AARCH64_CROSS_IMAGE"
+            strip_tool="aarch64-linux-gnu-strip"
+            ;;
+        armv7hl)
+            strip_image="$ARMV7HL_CROSS_IMAGE"
+            strip_tool="arm-linux-gnueabihf-strip"
+            ;;
+    esac
+    docker run --rm --user "$(id -u):$(id -g)" \
+        -v "$(dirname "$BIN"):$(dirname "$BIN")" \
+        "$strip_image" \
+        "$strip_tool" --strip-unneeded "$BIN"
+fi
+readelf -Ws "$BIN" | grep -E ' main$' >/dev/null || die "после strip у $BIN пропал экспортированный символ main"
+echo "==> после strip: $BIN ($(stat -c%s "$BIN") байт), main экспортирован"
 
 echo "==> rpmbuild (Platform SDK, $ARCH)"
 rm -rf "$ROOT/.rpmbuild" "$ROOT/.rpmtmp"
@@ -379,19 +397,14 @@ mkdir -p "$ROOT/.rpmtmp"
 
 # Пустые хуки безопасны для всех архитектур; vendor запрещён валидатором;
 # __os_install_post повторяет штатную цепочку PSDK (compress/strip/note).
-# Для x86_64/aarch64 __strip заменён на /bin/true: opencode-cli (Bun single-file)
+# Для всех архитектур __strip заменён на /bin/true: opencode-cli (Bun single-file)
 # нельзя стрипать (payload в конце ELF), а opencode-desktop уже stripped выше
-# (для aarch64 — aarch64-linux-gnu-strip из кросс-образа).
-# Для armv7hl хост-команда strip не понимает ARM-ELF и печатает предупреждение
-# "Unable to recognise the format", но бинарник уже stripped профилем cargo
-# (strip = true), поэтому на содержимое RPM это не влияет.
+# (для aarch64/armv7hl — кросс-strip из соответствующего образа).
 RPM_MACROS=(--define "__spec_install_custom_pre %{nil}"
             --define "__spec_check_custom_pre %{nil}"
             --define "vendor %{nil}"
-            --define "__os_install_post %{_rpmconfigdir}/brp-compress %{?_prefix}; %{_rpmconfigdir}/brp-strip %{__strip}; %{_rpmconfigdir}/brp-strip-static-archive %{__strip}; %{_rpmconfigdir}/brp-strip-comment-note %{__strip} %{__objdump}")
-if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
-    RPM_MACROS+=(--define "__strip /bin/true")
-fi
+            --define "__os_install_post %{_rpmconfigdir}/brp-compress %{?_prefix}; %{_rpmconfigdir}/brp-strip %{__strip}; %{_rpmconfigdir}/brp-strip-static-archive %{__strip}; %{_rpmconfigdir}/brp-strip-comment-note %{__strip} %{__objdump}"
+            --define "__strip /bin/true")
 
 LD_LIBRARY_PATH="$libpath" RPM_CONFIGDIR="$rpm_configdir" \
     "$psdk_rpmbuild" -bb \

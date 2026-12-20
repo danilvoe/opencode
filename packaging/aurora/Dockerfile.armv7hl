@@ -1,0 +1,61 @@
+# Кросс-образ armv7hl для сборки реального opencode-desktop под ОС Аврору.
+#
+# Устройства Aurora 5.1/5.2 с 32-битным userspace (MVK-T2101 и др.) — armv7hl,
+# glibc 2.38, libstdc++ 6.0.30. Ubuntu 22.04 с GCC 12 даёт glibc 2.35 (не новее
+# устройства) и совместимый libstdc++; штатный образ cross 0.2.5 основан на
+# Ubuntu 16.04 (glibc 2.23), где нет gettid/memfd_create. Sysroot Platform SDK
+# не нужен: Rune грузит libwayland-client/libxkbcommon через dlopen, а
+# C-зависимости (mimalloc/sqlite/zstd/ring) собираются статически; mimalloc на
+# arm линкует libatomic (libatomic1-armhf-cross).
+# Воспроизводимость образа — на уровне мажорных версий (Ubuntu 22.04, GCC 12,
+# glibc 2.35); версии пакетов apt не закреплены по дайджесту.
+FROM ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=UTC
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
+
+# amd64-пакеты — из обычных зеркал, armhf — из ports. Без [arch=...] apt
+# пытается искать armhf в amd64-репозитории и падает.
+RUN sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list && \
+    printf '%s\n' \
+        'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy main universe' \
+        'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe' \
+        'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-security main universe' \
+        > /etc/apt/sources.list.d/armhf.list && \
+    dpkg --add-architecture armhf && \
+    apt-get update && \
+    apt-get install --assume-yes --no-install-recommends \
+        build-essential \
+        gcc-12 \
+        g++-12 \
+        gcc-12-arm-linux-gnueabihf \
+        g++-12-arm-linux-gnueabihf \
+        binutils-arm-linux-gnueabihf \
+        libc6-dev-armhf-cross \
+        libstdc++-12-dev-armhf-cross \
+        libatomic1-armhf-cross \
+        pkg-config \
+        git \
+        curl \
+        ca-certificates \
+        libfontconfig1-dev:armhf \
+        libfreetype-dev:armhf \
+        libdbus-1-dev:armhf \
+        libgbm-dev:armhf \
+        libxkbcommon-dev:armhf && \
+    git config --global safe.directory '*' && \
+    update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-12 200 && \
+    update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-12 200 && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV PKG_CONFIG_ALLOW_CROSS=1
+
+# Кросс-GCC 12 для целей armv7 (C-зависимости mimalloc/sqlite/zstd/ring
+# собираются через cc).
+ENV CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc-12
+ENV CXX_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-g++-12
+ENV CC_armv7-unknown-linux-gnueabihf=arm-linux-gnueabihf-gcc-12
+ENV CXX_armv7-unknown-linux-gnueabihf=arm-linux-gnueabihf-g++-12
+ENV AR_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-ar
+ENV CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc-12
