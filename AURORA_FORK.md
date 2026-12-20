@@ -13,7 +13,11 @@ XDG-пути песочницы в whitelisted-каталогах и встро�
 prompt-композера — фикс `.grow(0.0)` в UI opencode; 2026-12-20 — Aurora
 `OpenURI` интенты для reveal/open_path/open_url, CPU-only Slug-фоллбэк и
 `harness-log` на `rune::reveal_path` (коммиты форка `8059394c`/`c9cb91c9`,
-форк `060c7caf` запушен); ранее — MVP-спайк Rune на эмуляторе
+форк `060c7caf` запушен); 2026-12-20 (продолжение) на эмуляторе
+подтверждена внешняя вставка буфера обмена, воспроизведён `NativeSurface`
+в переходном `render_tier=None`, измерены CPU/память/`wl_shm`-слоты и
+проверено второе окно на `wl_shell`; реальный `Effect` в release x86_64
+недостижим (egg — GPU, office — движок); ранее — MVP-спайк Rune на эмуляторе
 AuroraOS-5.2.0.180 и устройстве MVK-T2101, Aurora 5.1.6.110, armv7hl).
 
 ## 1. Код `opencode` (ветка `avrora`)
@@ -32,8 +36,8 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. | появилось — спайк MVP (обновлено 2026-12-19) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; подтягивает/кэширует `opencode-cli` 2.6.3 (`fetch-cli.mjs`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`), strip-ает только main (Bun payload не трогается); для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1, `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в x86_64 RPM входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
-| `docs/aurora-desktop.md` | Технический отчёт по сборке/запуску реального `opencode-desktop` на эмуляторе, NeedsGpu-скану, патчу F2/F3/F4, путям песочницы/`UserDirs` и локальному серверу. | появилось — 2026-12-19 |
-| `AURORA_PLAN.md`, `AURORA_HISTORY.md`, `AURORA_FORK.md` | План, журнал и этот реестр отличий. | появилось (обновлено 2026-12-19) |
+| `docs/aurora-desktop.md` | Технический отчёт по сборке/запуску реального `opencode-desktop` на эмуляторе, NeedsGpu-скану, патчу F2/F3/F4, путям песочницы/`UserDirs` и локальному серверу. | появилось — 2026-12-19 (обновлено 2026-12-20, §5e/§5f) |
+| `AURORA_PLAN.md`, `AURORA_HISTORY.md`, `AURORA_FORK.md` | План, журнал и этот реестр отличий. | появилось (обновлено 2026-12-20) |
 
 Правки в общем коде `packages/desktop` (кроме явно отмеченного фикса
 композера в `session-view`, все — только Linux+Aurora, `/etc/os-release`
@@ -230,6 +234,37 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   (доступ к файлам/`UserDirs` закрыт в эмуляторной части 2026-12-19 — см.
   `docs/aurora-desktop.md` §5b).
 
+Проверено на эмуляторе (Emulator, 2026-12-20, продолжение, x86_64; код
+порта/форка не менялся, использован существующий RPM `cc0f2a3e…` /
+установленный бинарник `bda35dda…`):
+
+- внешняя вставка из буфера обмена: `wl_data_source`-probe (mimes
+  `text/plain;charset=utf-8`/`text/plain`/`UTF8_STRING`/`text/html`,
+  `set_selection(..., 0)`, постоянный источник) → `Edit → Вставить` в
+  live-приложении → probe получил `send` для `text/plain;charset=utf-8` и
+  `text/html`, в композере появился `external-paste-42` (Maliit видит
+  значение); подробности — `docs/aurora-desktop.md` §5f;
+- реальный `NativeSurface`: прямой запуск с `--renderer gpu --scene browser
+  --zoom 0.5` и `RUNE_TEXT_SCALE=1` (широкий layout, первый кадр до
+  GPU-handover) → stderr `the first frame needs the GPU (NativeSurface,
+  element ".../browser-surface")`, trace notes
+  `cpu_first.needs_gpu=NativeSurface` + mark `cpu_first.needs_gpu` +
+  `gpu.window.failed`, затем CPU-кадр (`frame.first.presented` ≈ 264 мс);
+- реальный `Effect` в release x86_64 недостижим: `--office-check` →
+  `lazy engine not installed (no published source pinned in this build)`;
+  egg требует GPU-кадр (`ON_GPU` в `EggGpu::prepare_inner`); F2 покрыт
+  unit-тестами Rune;
+- CPU/память/`wl_shm`: desktop `VmRSS` 149 836 кБ / `Pss` 138 070 кБ,
+  `opencode-cli` `VmRSS` 270 516 кБ / `Pss` 262 883 кБ (суммарно RSS
+  420 352 кБ / PSS 400 953 кБ), простой 10 с ≈0,1 %/0,6 % CPU; один
+  `memfd:rune-frame` 13 500 кБ (720×1600×4×3 слота), заняты 2 из 3
+  слотов (`Rss` 9 000 кБ, `Pss` 4 500 кБ);
+- второе окно: `File → Новое окно` — второе полноэкранное окно в том же
+  процессе (21→28 потоков, `VmRSS` →168 336 кБ, два `memfd:rune-frame`),
+  без transient-родителя/позиционирования `wl_shell`;
+  `BACKGROUND_VISIBLE`/`set_window_flags` не отправляются (семантика в
+  `aurora-docs` 5.2.0 не описана).
+
 Замечания ревью 2026-12-19 (зафиксированы):
 
 - Исправлено (коммит `61754083`): prewarm GPU на Авроре (`warm.rs` →
@@ -239,26 +274,32 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 - Открыто: Windows-only `win32/handover_tests.rs` не компилировался/не
   запускался; `cpu_first_tests.rs` — 997/1000 строк (следующие тесты выносить
   в отдельный файл); стилистическая заметка к `trim_matches` (clippy новых
-  замечаний не дал); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI
-  не воспроизводились; `Permissions=Internet` добавлен и сверен с
+  замечаний не дал); `ElementShader`/`SlugText`/`NativeSurface` проверены
+  2026-12-20, `Effect` в release x86_64 недостижим (нужна сборка с
+  office-engine/GPU; см. ниже); `Permissions=Internet` добавлен и сверен с
   `aurora-docs` 5.2.0 (доступ к файлам/`UserDirs` — отдельная задача).
 
 Ограничения спайка/патчей:
 
 - F4 (2026-12-19) закрыл геометрию/масштаб на эмуляторе x86_64: окно
-  `opencode-desktop` 720×1600, UI 2×; остаётся проверка на устройстве
-  5.1.6/armv7hl/TrustPhone (другой `theme_pixel_ratio`/высота статусбара) и
-  copy/paste в UI; скриншот на устройстве не снимался (нет
-  `audb-agent`/root SSH, `lipstick.saveScreenshot` требует `privileg`),
-  запуск с иконки на устройстве не автоматизирован;
+  `opencode-desktop` 720×1600, UI 2×; copy/paste в UI и внешняя вставка
+  подтверждены 2026-12-20, второе окно открывается полноэкранным без
+  transient-родителя; остаётся проверка на устройстве
+  5.1.6/armv7hl/TrustPhone (другой `theme_pixel_ratio`/высота статусбара);
+  скриншот на устройстве не снимался (нет `audb-agent`/root SSH,
+  `lipstick.saveScreenshot` требует `privileg`), запуск с иконки на
+  устройстве не автоматизирован;
 - Maliit/экранная клавиатура через D-Bus реализована в форке (`baca8d1e`)
   и проверена на эмуляторе x86_64; на устройстве/armv7hl/5.1.6 и в других
   песочницах не проверялась; `zwp_text_input_v3` на Авроре отсутствует;
 - `xdg-popup`/transient/меню (`set_wayland_parent` на `wl_shell` возвращает
   `false`; `wayland_wm_state` — `None`; `set_minimized`/`show_window_menu` —
   no-op);
-- `qt_surface_extension` generic properties (`STATUSBAR_VISIBLE` и т. п.) и
-  content orientation не отправляются;
+- `qt_surface_extension`: `set_content_orientation_mask(Portrait)` и
+  `update_generic_property("STATUSBAR_VISIBLE", false)` отправляются перед
+  первым commit (F4); `BACKGROUND_VISIBLE`/`set_window_flags` не
+  отправляются (семантика в `aurora-docs` 5.2.0 не описана); входящий
+  `set_generic_property` Rune игнорирует;
 - Linux GPU-бэкенд Rune на этой ревизии — прямой Vulkan (wgpu удалён, `gles`
   — no-op), поэтому на Авроре 5.1 без Vulkan используется CPU-рендер
   (`CpuFirst::Only`/F3); UI, требующий GPU-эффектов, на CPU не поддерживается
@@ -268,9 +309,10 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   воспроизведён плагином (`Only`: `cpu_first.degraded_paint`; `auto`:
   `cpu_first.needs_gpu=ElementShader`), реальный `SlugText` воспроизведён и
   закрыт CPU-only фоллбэком (`FontSmoothing::support()` → `No` для Slug,
-  opencode рисует `WindfoilChromium`); `Effect`/`NativeSurface` через штатный
-  UI не воспроизводились (Office/browser sidecar не сконфигурированы,
-  Egg на CPU отключён);
+  opencode рисует `WindfoilChromium`); `NativeSurface` воспроизведён
+  2026-12-20 в переходном `render_tier=None` (`--renderer gpu --scene
+  browser`, широкий layout); `Effect` в release x86_64 недостижим (egg
+  требует GPU-кадр, office — движок: `--office-check`: not installed);
 - `Export logs`/reveal на Авроре: на 2026-12-20 `harness-log` и форк Rune
   используют `OpenURI` (`InvokeIntent "OpenURI"`, `requestData["uri"]`) —
   на эмуляторе вызов доходит до RuntimeManager, но в образе 5.2.0.180 нет

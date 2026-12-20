@@ -1109,3 +1109,134 @@ RPM/ELF/подпись/валидатор) и **Emulator** (AuroraOS-5.2.0.180, 
   пин `060c7caf…` обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
   `packaging/aurora/build.sh`; RPM проверен с тем же кодом (временный клон
   `61f43106…`), отдельная пересборка с новым пином не запускалась.
+
+## 2026-12-20 (продолжение) — M1+: внешний буфер обмена, NativeSurface, CPU/память и второе окно на эмуляторе
+
+**Уровень проверки: Emulator** (AuroraOS-5.2.0.180, x86_64). Код порта и
+форка Rune в этой части не менялся; сборка не пересобиралась. Устройство не
+проверялось.
+
+### Стенд
+
+- Эмулятор поднят заново; установлен существующий RPM
+  `ru.lifeteo.opencode-0.1.0-1.x86_64.rpm` (sha256 `cc0f2a3e…`):
+  `installed: true, verified: true`, установленный бинарник sha256
+  `bda35dda…` совпал с `packaging/aurora/bin/x86_64/ru.lifeteo.opencode`,
+  `opencode-cli` — `ad17f724…`; `permission grant ru.lifeteo.opencode
+  --all-requested --disable-prompt`; запуск `audb app launch` — окно
+  открывается, `opencode-cli serve --service` стартует.
+- Для управления эмулятором использовались QMP `screendump` и
+  `input-send-event` (multitouch, тот же формат, что у `audb-core`:
+  `mtt begin/data/end` + `btn touch`); `audb tap` оставлял QMP-соединение
+  занятым до перезапуска эмулятора, поэтому тапы отправлялись QMP-скриптом.
+  Временные файлы на хосте и эмуляторе после проверки удалены.
+
+### Внешний буфер обмена (Emulator x86_64)
+
+- Написан временный C-probe (`wl_data_device_manager` v1, `wl_seat` v4):
+  создаёт `wl_data_source` с mimes `text/plain;charset=utf-8`,
+  `text/plain;charset=UTF-8`, `text/plain`, `UTF8_STRING`, `text/html`,
+  вызывает `wl_data_device.set_selection(source, serial=0)` и остаётся жив,
+  отвечая на `wl_data_source.send`. QtWayland 5.2.0.180 принимает
+  `serial=0`.
+- Сразу после `set_selection` probe получает 5 запросов `send` (все mimes) —
+  это не opencode: те же 5 запросов наблюдаются при остановленном
+  приложении (qt/Maliit/сторона композитора).
+- В live-приложении с открытым draft: меню `Edit (Правка) → Вставить` →
+  probe получает ещё два `send` (`text/plain;charset=utf-8`, `text/html`),
+  в композере появляется `external-paste-42`, Maliit показывает значение на
+  клавише буфера. Это подтверждает чтение внешней selection в UI;
+  предыдущая неудача была особенностью probe/его времени жизни, а не
+  отсутствием чтения в Rune. Условие: владелец selection должен оставаться
+  жив и обслуживать `send`.
+
+### Реальный `NativeSurface` (Emulator x86_64)
+
+- Прямой запуск установленного бинарника от `defaultuser`:
+  `RUNE_TEXT_SCALE=1 RUNE_GPU_LOG=1 WAYLAND_DISPLAY=../../display/wayland-0
+  XDG_RUNTIME_DIR=/run/user/100000 HOME=/home/defaultuser
+  ru.lifeteo.opencode --fixture /tmp/fixture.json --scene browser
+  --renderer gpu --zoom 0.5 --no-local-server --launch-trace /tmp/ns-trace.json
+  --launch-trace-quit 5000`.
+  `--zoom 0.5` + `RUNE_TEXT_SCALE=1` дают широкий layout (1440 pt), чтобы
+  `browser-pane` попал в первый кадр до завершения GPU-handover.
+- В stderr: `rune: the first frame needs the GPU (NativeSurface, element
+  "rune-frame/.../browser-surface"); it waits for the GPU instead of showing a
+  CPU frame`, затем три `rune: no GPU...` / `the window stays on the CPU
+  renderer for now (try 1..3 of 3)`. В trace: mark `cpu_first.needs_gpu`,
+  `notes.cpu_first.needs_gpu=NativeSurface`,
+  `notes.cpu_first.needs_gpu.element=.../browser-surface`,
+  `gpu.window.failed`, затем `frame.first.painted/presented` (≈264 мс).
+- На обычном запуске на эмуляторе (CPU-only, `CpuFirst::Only`/
+  `SoftwareCpu`) `NativeSurface` не возникает намеренно:
+  `TabSurface::draw` использует `pixels_fit` при `cpu_pixels_mode=true`.
+
+### Реальный `Effect` — недостижим в release x86_64
+
+- Egg: `features/egg/src/input.rs` не создаёт live-состояние, пока
+  `gpu::on_gpu()` = false, а `ON_GPU` выставляется только в
+  `EggGpu::prepare_inner` (GPU-путь композитора); на CPU-only окне
+  `.effect()`-слоты egg не рисуются.
+- Office: `--office-check` на установленном бинарнике вернул
+  `office: lazy engine not installed (no published source pinned in this
+  build) (1.0 ms)`; в release-сборке `RELEASE_SOURCE=""`, `TRUST=""`,
+  runtime-переопределения `OPENCODE_OFFICE_ENGINE_*` работают только в
+  debug, поэтому `pages::view`/`sheet::view` не создают `.effect`-слоты.
+  `Effect` в F2 остаётся покрыт unit-тестами Rune и недостижим через штатный
+  UI release x86_64 без office-engine/GPU.
+
+### CPU, память и `wl_shm`-слоты (Emulator x86_64)
+
+- Live-приложение (одно окно, `ru.lifeteo.opencode`, PID внутри firejail):
+  `VmRSS` 149 836 кБ (~146,3 МиБ), `VmHWM` 150 004 кБ, `RssAnon` 17 552 кБ,
+  `RssFile` 123 284 кБ, `RssShmem` 9 000 кБ, `VmSwap` 0, 21 поток;
+  `smaps_rollup`: `Rss` 152 336 кБ, `Pss` 138 070 кБ (`Pss_Anon` 18 464,
+  `Pss_File` 115 106, `Pss_Shmem` 4 500).
+- `opencode-cli` (PID в песочнице): `VmRSS` 270 516 кБ (~264,2 МиБ),
+  `VmHWM` 340 496 кБ, `RssAnon` 174 056 кБ, `RssFile` 94 900 кБ,
+  `RssShmem` 1 560 кБ, 11 потоков; `Pss` 262 883 кБ (`Pss_Anon` 174 548,
+  `Pss_File` 86 751, `Pss_Shmem` 1 584).
+- Суммарно desktop+CLI: RSS 420 352 кБ (~410,5 МиБ), PSS 400 953 кБ
+  (~391,6 МиБ). Desktop без Bun-сервера: `RssAnon` 17 552 кБ, `Pss`
+  138 070 кБ (~134,8 МиБ) — в пределах бюджета Rune ~200 МБ (бюджет по
+  private active memory; `Pss` включает разделяемые файловые страницы).
+- Простой 10 с (`CLK_TCK=100`): desktop 1 тик = 10 мс (≈0,1 % CPU), CLI
+  6 тиков = 60 мс (≈0,6 % CPU).
+- `wl_shm` CPU-кадры Rune (`/proc/<pid>/maps`, `smaps`): одно отображение
+  `rw-s ... /memfd:rune-frame (deleted)` размером 13 500 кБ =
+  720×1600×4×3 (3 слота по 4 500 кБ); `Rss` 9 000 кБ — заняты 2 из 3 слотов,
+  `Pss` 4 500 кБ (страницы общие с композитором). Отдельного `memfd` fd в
+  `/proc/<pid>/fd` нет: fd передаётся композитору при `wl_shm.create_pool`.
+- `--launch-trace` холодного запуска `--scene browser` (широкий layout,
+  `--renderer gpu`): `io_first_frame.cpu_ns` 94 718 000 (≈94,7 мс),
+  `io_live.cpu_ns` 95 617 000, `io_exit.cpu_ns` 260 499 000 (≈260,5 мс),
+  `frame.first.presented` 263 719 001 нс (≈263,7 мс), `notes` содержали
+  `cpu_first.needs_gpu=NativeSurface` и `gpu.window.why`.
+
+### Второе окно на `wl_shell` (Emulator x86_64)
+
+- В live-приложении `File (Файл) → Новое окно` (`Ctrl+Shift+N`) открывает
+  второе полноэкранное окно в том же процессе: число потоков 21→28,
+  `VmRSS` 149 836→168 336 кБ, `RssShmem` 9 000→18 000 кБ, в `/proc/<pid>/maps`
+  два отображения `memfd:rune-frame` по 13 500 кБ (у каждого окна свой
+  3-слотовый пул). Второе окно перекрывает первое во весь экран; transient-
+  родителя/позиционирования `wl_shell` не предоставляет. После проверки
+  окна/приложение остановлены.
+
+### Ограничения и очистка
+
+- Устройство (MVK-T2101/armv7hl, TrustPhone T1/aarch64) не проверялось;
+  реальный `Effect` требует сборки с office-engine или GPU-кадром; проверка
+  `OpenURI` на реальном файловом менеджере остаётся на устройстве.
+- `audb tap` в этой сессии оставлял QMP-соединение занятым (повторный
+  QMP/`audb tap` получал Broken pipe/`Resource temporarily unavailable`) —
+  для автоматизации использован собственный QMP-скрипт с явным закрытием;
+  после проверки эмулятор перезапускался.
+- После проверки: пакет снят (`package uninstall` → `uninstalled: true`),
+  временные файлы на эмуляторе (`/tmp/clip_probe*`, `/tmp/fixture.json`,
+  `/tmp/ns*`), тестовый проект и данные приложения удалены, эмулятор
+  остановлен; временные QMP/скриншот-файлы на хосте удалены.
+- В `aurora-docs` 5.2.0 поиск по `BACKGROUND_VISIBLE`, `set_window_flags`,
+  `STATUSBAR_VISIBLE`, `qt_surface_extension` не дал результатов
+  (внутренние свойства Qt Wayland в документации не описаны); решения по
+  ним не принимались.

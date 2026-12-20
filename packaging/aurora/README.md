@@ -283,6 +283,42 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 
 ## Статус проверок
 
+### 2026-12-20 — OpenURI/Slug, внешний буфер, NativeSurface, CPU/память и второе окно (Emulator)
+
+AuroraOS-5.2.0.180 (x86_64); устройство не проверялось; код порта/форка в
+продолжении не менялся, использован существующий RPM `cc0f2a3e…`
+(установленный бинарник `bda35dda…`, CLI `ad17f724…`). Подробности —
+[`docs/aurora-desktop.md`](../../docs/aurora-desktop.md) §5e/§5f,
+`AURORA_HISTORY.md`.
+
+- `OpenURI`: `Export logs`/reveal вызывает `ru.omp.RuntimeManager.Intents1.InvokeIntent`
+  (`file:///home/defaultuser/Downloads`), но в образе нет
+  intentresolver/файлового менеджера (`Operation failed`); `SlugText`
+  фоллбэкает на `WindfoilChromium` (CPU-only `note_outlines_unavailable`).
+- Внешний буфер обмена: `wl_data_source`-probe с постоянным источником →
+  `Edit → Вставить` в live-приложении → probe получил `send`
+  (`text/plain;charset=utf-8`, `text/html`), в композере появился
+  `external-paste-42`. Запись буфера из UI и внешняя вставка подтверждены.
+- Реальный `NativeSurface`: прямой запуск с `--renderer gpu --scene browser
+  --zoom 0.5` и `RUNE_TEXT_SCALE=1` → `the first frame needs the GPU
+  (NativeSurface, element ".../browser-surface")`, trace notes
+  `cpu_first.needs_gpu=NativeSurface` + mark `cpu_first.needs_gpu` +
+  `gpu.window.failed`, затем CPU-кадр (≈264 мс). В штатном CPU-only
+  `NativeSurface` намеренно не возникает (`cpu_pixels_mode=true`,
+  `pixels_fit`).
+- Реальный `Effect` в release x86_64 недостижим: egg требует GPU-кадр,
+  office — движок (`--office-check`: `lazy engine not installed (no published
+  source pinned in this build)`); F2 покрыт unit-тестами Rune.
+- CPU/память live: desktop `VmRSS` 149 836 кБ / `Pss` 138 070 кБ, CLI
+  `VmRSS` 270 516 кБ / `Pss` 262 883 кБ (суммарно RSS ≈ 410,5 МиБ / PSS
+  ≈ 391,6 МиБ); простой 10 с ≈0,1 %/0,6 % CPU; `wl_shm`: один
+  `memfd:rune-frame` 13 500 кБ (720×1600×4×3 слота), заняты 2 из 3 слотов
+  (`Rss` 9 000 кБ, `Pss` 4 500 кБ).
+- Второе окно: `File → Новое окно` — второе полноэкранное окно в том же
+  процессе (21→28 потоков, `VmRSS` →168 336 кБ, два `memfd:rune-frame`),
+  без transient-родителя/позиционирования `wl_shell`; после проверки пакет
+  снят, временные файлы/данные удалены, эмулятор остановлен.
+
 ### 2026-12-19 — видимый текст prompt-композера (Emulator)
 
 AuroraOS-5.2.0.180 (x86_64); устройство не проверялось. Подробности —
@@ -503,8 +539,10 @@ android-подобный armv7hl userspace, ядро aarch64, glibc 2.38)** — 
   от ОС хоста, нормализация относительного `AURORA_DESKTOP_TARGET_DIR`.
 - Открыто/блокеры (историческое состояние на момент F4): `Permissions=Internet`
   добавлен и сверен с `aurora-docs`; доступ к файлам/`UserDirs` и локальный
-  сервер/`opencode-cli` закрыты в §5b (2026-12-19); реальные триггеры `Effect`/`ElementShader`/`SlugText` в UI не
-  воспроизведены; Windows-only `win32/handover_tests.rs` не
-  компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк;
-  стилистическая заметка к `trim_matches` (clippy новых замечаний не дал);
-  F1 выполнен: форк `danilvoe/rune`, ветка `aurora`, ревизия закреплена.
+  сервер/`opencode-cli` закрыты в §5b (2026-12-19); `ElementShader`/`SlugText`
+  проверены, `NativeSurface` воспроизведён, реальный `Effect` в release
+  x86_64 недостижим (egg — GPU, office — движок; 2026-12-20); Windows-only
+  `win32/handover_tests.rs` не компилировался/не запускался;
+  `cpu_first_tests.rs` — 997/1000 строк; стилистическая заметка к
+  `trim_matches` (clippy новых замечаний не дал); F1 выполнен: форк
+  `danilvoe/rune`, ветка `aurora`, ревизия закреплена.

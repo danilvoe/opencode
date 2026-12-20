@@ -655,9 +655,12 @@ scale и scale окна перемножатся — потребуется пе
   element "rune-frame/zoom/zoomed/window-column"); starting GPU handover`,
   затем `holding the previous CPU frame`, в trace
   `cpu_first.needs_gpu=ElementShader`. Плагин удалён после проверки.
-- **`Effect`/`NativeSurface`:** через штатный UI не воспроизводятся:
-  Office/browser sidecar в release-сборке не сконфигурированы
-  (`RELEASE_SOURCE=""`), Egg отключён при `ON_GPU=false` на CPU-пути.
+- **`Effect`/`NativeSurface`:** на момент §5e через штатный UI не
+  воспроизводились: Office/browser sidecar в release-сборке не
+  сконфигурированы (`RELEASE_SOURCE=""`), Egg отключён при `ON_GPU=false` на
+  CPU-пути. Уточнено в §5f (2026-12-20, продолжение): `NativeSurface`
+  воспроизведён в переходном `render_tier=None`, `Effect` в release x86_64
+  недостижим.
 
 ### Изменения
 
@@ -742,8 +745,11 @@ scale и scale окна перемножатся — потребуется пе
   реальное открытие `OpenURI` файловым менеджером/браузером и проверка
   `file://`-прав на устройстве — открыто; `OpenURI` открывает URI каталога,
   а не «выделяет файл».
-- `Effect`/`NativeSurface` через штатный UI не воспроизводились.
-- Внешнее чтение буфера обмена в UI не подтверждено.
+- `Effect`/`NativeSurface` через штатный UI не воспроизводились (на момент
+  §5e; уточнено в §5f: `NativeSurface` воспроизведён, `Effect` в release
+  x86_64 недостижим).
+- Внешнее чтение буфера обмена в UI не подтверждено (на момент §5e;
+  подтверждено в §5f).
 - `OUTLINES`/`FontSmoothing::support()` процесс-глобальны; пометка
   «outline shader недоступен» концевая для CPU-only окна (для одноконного
   opencode на Авроре приемлемо, для многоконных приложений — хрупко).
@@ -754,6 +760,117 @@ scale и scale окна перемножатся — потребуется пе
   `packaging/aurora/build.sh`. RPM проверен с тем же кодом; отдельная
   пересборка с новым пином не запускалась.
 
+## 5f. 2026-12-20 (продолжение): внешний буфер обмена, NativeSurface, CPU/память и второе окно
+
+Уровень: **Emulator** (AuroraOS-5.2.0.180, x86_64). Код порта и форка Rune не
+менялся, сборка не пересобиралась; устройство не проверялось.
+
+### Внешний буфер обмена
+
+- Временный C-probe: `wl_data_device_manager` v1 + `wl_seat` v4 +
+  `wl_data_source` с mimes `text/plain;charset=utf-8`,
+  `text/plain;charset=UTF-8`, `text/plain`, `UTF8_STRING`, `text/html`;
+  `wl_data_device.set_selection(source, 0)` (QtWayland 5.2.0.180 принимает
+  `serial=0`), probe остаётся жив и отвечает на `wl_data_source.send`.
+- В live-приложении (draft, окно сфокусировано) `Edit (Правка) → Вставить`:
+  probe получил `send` для `text/plain;charset=utf-8` и `text/html`,
+  в композере появился `external-paste-42`, Maliit видит значение на клавише
+  буфера. Пять `send` сразу после `set_selection` идут не от opencode (те же
+  пять видны при остановленном приложении).
+- Механизм Rune: на композиторах без `ext_data_control_v1`/
+  `zwlr_data_control_v1` `hold_wayland_clipboard` (`rune-host`
+  `window/geometry.rs` → `stepping.rs` → `platform/wayland/drop/wire/clipboard.rs`)
+  заранее привязывает `wl_data_device` к дисплею; `DataControlBoard::window_device`
+  читает форматы и `wl_data_offer.receive` через UI-поток (`controller.pump`,
+  `ClipboardCmd::{Formats,Read}`). Отдельного wake на событие `selection` нет
+  (`needs_wayland_wake` не учитывает hold без drop-target), но вставка
+  инициируется вводом (клик/клавиша), который прокачивает очередь; на
+  эмуляторе это работает. Владелец внешней selection обязан оставаться жив и
+  обслуживать `send`.
+
+### Реальный `NativeSurface`
+
+- Прямой запуск установленного бинарника:
+  ```
+  RUNE_TEXT_SCALE=1 RUNE_GPU_LOG=1 WAYLAND_DISPLAY=../../display/wayland-0 \
+  XDG_RUNTIME_DIR=/run/user/100000 HOME=/home/defaultuser \
+  /opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode \
+    --fixture /tmp/fixture.json --scene browser --renderer gpu --zoom 0.5 \
+    --no-local-server --launch-trace /tmp/ns-trace.json --launch-trace-quit 5000
+  ```
+  `--zoom 0.5` + `RUNE_TEXT_SCALE=1` дают layout 1440 pt, поэтому
+  `browser-pane` попадает в первый кадр при `render_tier=None` до завершения
+  GPU-handover.
+- Результат: stderr `rune: the first frame needs the GPU (NativeSurface,
+  element "rune-frame/.../browser-surface"); it waits for the GPU instead of
+  showing a CPU frame`, затем три `rune: no GPU...` / `the window stays on the
+  CPU renderer for now (try 1..3 of 3)`. Trace: mark `cpu_first.needs_gpu`,
+  `notes.cpu_first.needs_gpu=NativeSurface`,
+  `notes.cpu_first.needs_gpu.element=.../browser-surface`,
+  `gpu.window.failed` (89,2 мс), после retry — `frame.first.presented`
+  (263,7 мс), `io_first_frame.cpu_ns` 94,7 мс, `io_exit.cpu_ns` 260,5 мс.
+- В штатном CPU-only запуске (Аврора, `CpuFirst::Only`/`SoftwareCpu`)
+  `NativeSurface` не возникает: `BrowserHost::set_render_tier` выставляет
+  `cpu_pixels_mode=true`, и `TabSurface::draw` рисует `pixels_fit` вместо
+  `El::native_surface`.
+
+### Реальный `Effect` — недостижим в release x86_64
+
+- `--office-check` установленного бинарника: `office: lazy engine not
+  installed (no published source pinned in this build) (1.0 ms)`.
+  В release-сборке `features/office/src/engine/source.rs`: `RELEASE_SOURCE=""`
+  (нет `OPENCODE_RUNE_BUILD_CHANNEL`), `TRUST=""`, runtime-override
+  `OPENCODE_OFFICE_ENGINE_*` работает только в debug → `pages::view`/
+  `sheet::view` не создают `.effect`-слоты.
+- Egg: `features/egg/src/input.rs::ensure_live_at` требует `gpu::on_gpu()`;
+  `ON_GPU` выставляется только в `EggGpu::prepare_inner` на GPU-пути
+  композитора → на CPU-only `.effect`-слоты egg не рисуются.
+- Итог: `Effect` в F2 проверен unit-тестами Rune; реальный триггер требует
+  сборки с office-engine или GPU-кадром (на эмуляторе release x86_64
+  недоступен).
+
+### CPU, память и `wl_shm`-слоты (live)
+
+- Desktop (`ru.lifeteo.opencode` в firejail): `VmRSS` 149 836 кБ
+  (~146,3 МиБ), `VmHWM` 150 004 кБ, `RssAnon` 17 552 кБ, `RssFile`
+  123 284 кБ, `RssShmem` 9 000 кБ, 21 поток; `smaps_rollup` `Rss` 152 336 кБ,
+  `Pss` 138 070 кБ (`Pss_Anon` 18 464, `Pss_File` 115 106, `Pss_Shmem`
+  4 500).
+- `opencode-cli`: `VmRSS` 270 516 кБ (~264,2 МиБ), `VmHWM` 340 496 кБ,
+  `RssAnon` 174 056 кБ, `RssFile` 94 900 кБ, `RssShmem` 1 560 кБ, 11 потоков;
+  `Pss` 262 883 кБ (`Pss_Anon` 174 548, `Pss_File` 86 751, `Pss_Shmem`
+  1 584).
+- Суммарно desktop+CLI: RSS 420 352 кБ (~410,5 МиБ), PSS 400 953 кБ
+  (~391,6 МиБ). Desktop без Bun-сервера: `RssAnon` 17 552 кБ, `Pss`
+  138 070 кБ (~134,8 МиБ) — в пределах бюджета Rune ~200 МБ (бюджет по
+  private active memory; `Pss` включает разделяемые файловые страницы).
+- Простой 10 с (`CLK_TCK=100`): desktop 1 тик = 10 мс (≈0,1 % CPU), CLI
+  6 тиков = 60 мс (≈0,6 % CPU).
+- `wl_shm` CPU-кадры: в `/proc/<pid>/maps` одно отображение `rw-s ...
+  /memfd:rune-frame (deleted)` размером 13 500 кБ = 720×1600×4×3 (3 слота
+  по 4 500 кБ); `smaps` `Rss` 9 000 кБ — заняты 2 из 3 слотов, `Pss`
+  4 500 кБ (общие страницы с композитором). В `/proc/<pid>/fd` memfd уже
+  нет: fd передаётся композитору при `wl_shm.create_pool`.
+
+### Второе окно на `wl_shell`
+
+- `File (Файл) → Новое окно`: второе полноэкранное окно в том же процессе
+  (21→28 потоков, `VmRSS` 149 836→168 336 кБ, `RssShmem` 9 000→18 000 кБ,
+  два `memfd:rune-frame` по 13 500 кБ — отдельный 3-слотовый пул на окно).
+  Transient-родителя/позиционирования `wl_shell` не даёт, оба окна занимают
+  весь экран; `BACKGROUND_VISIBLE`/`set_window_flags` форком не отправляются
+  (семантика в `aurora-docs` 5.2.0 не описана).
+
+### Ограничения §5f
+
+- Устройство не проверялось; `Effect` на release x86_64 недостижим;
+  реальный владелец selection в probe использовал `serial=0` (QtWayland
+  принял; на реальных приложениях будет валидный serial).
+- `audb tap` оставлял QMP-соединение занятым; для автоматизации
+  использовался собственный QMP-скрипт (screendump + multitouch
+  `mtt begin/data/end` в `btn touch`). После проверки пакет снят, временные
+  файлы/данные удалены, эмулятор остановлен.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -762,15 +879,21 @@ scale и scale окна перемножатся — потребуется пе
   `security_profiles`), пути `/usr/libexec/<пакет>/*` и
   `/usr/share/<пакет>/*` (`rpm_requirements` §«Пути файлов»),
   `rpm_validator`. Доступ к произвольным подкаталогам `~` вне стандартных
-  пользовательских каталогов песочницей не даётся.
+  пользовательских каталогов песочницей не даётся. В продолжение 2026-12-20
+  MCP доступен (5.2.0); поиск по внутренним Qt-свойствам
+  (`BACKGROUND_VISIBLE`, `set_window_flags`, `STATUSBAR_VISIBLE`,
+  `qt_surface_extension`) результатов не дал.
 - Локальный сервер/`opencode-cli` 2.6.3 работает в песочнице на эмуляторе
   x86_64 (см. §5b); Bun CLI не собирается для armv7hl, staged-копия
-  занимает ~259 МБ в app data, суммарный RSS ~0,5 ГБ. На устройстве
-  `noexec`/IMA для staged-копии не проверялись.
+  занимает ~259 МБ в app data, суммарный RSS desktop+CLI ≈ 420 МБ
+  (замер 2026-12-20, §5f). На устройстве `noexec`/IMA для staged-копии не
+  проверялись.
 - Геометрия/масштаб окна (F4) исправлены на эмуляторе x86_64 (см. §5a):
   окно 720×1600, UI 2×, `qt_surface_extension` portrait + скрытый статусбар;
-  copy/paste в UI приложения проверен 2026-12-20 (§5e), внешнее чтение буфера
-  обмена не подтверждено; остаются устройство 5.1.6/armv7hl/TrustPhone.
+  copy/paste в UI приложения проверен 2026-12-20, внешняя вставка подтверждена
+  `wl_data_source`-probe (§5f); второе окно (`File → Новое окно`) открывается
+  полноэкранным в том же процессе (§5f); остаются устройство
+  5.1.6/armv7hl/TrustPhone.
 - F5 Maliit IME работает на эмуляторе x86_64 (см. §5c), но не проверен на
   устройствах/armv7hl/5.1.6/TrustPhone и в других песочницах; невидимый
   текст prompt-поля исправлен в §5d (общий UI-фикс `.grow(0.0)`); `reveal`
@@ -780,10 +903,11 @@ scale и scale окна перемножатся — потребуется пе
   host-снимком 360×800 и в live-диалоге эмулятора 2026-12-20.
 - Реальные триггеры: `ElementShader` проверен плагином, `SlugText`
   воспроизведён и закрыт CPU-only фоллбэком (2026-12-20, §5e);
-  `Effect`/`NativeSurface` через штатный UI на эмуляторе не воспроизведены
-  (Office-движок/браузерный sidecar не сконфигурированы, Egg отключён на
-  CPU); F2/F3 покрыты unit-тестами Rune и существующими degraded-render
-  тестами.
+  `NativeSurface` воспроизведён в переходном `render_tier=None`
+  (`--renderer gpu --scene browser`, широкий layout, §5f); `Effect` в release
+  x86_64 недостижим (egg требует GPU-кадр, office — движок:
+  `--office-check`: `not installed`); F2/F3 покрыты unit-тестами Rune и
+  существующими degraded-render тестами.
 - Windows-тест обновлён, но не прогонялся; armv7hl-реальный desktop не
   собирался (packaging armv7hl пока MVP); устройство в этой сессии не
   проверялось (TrustPhone T1 по USB не поднялся, см. §5c).
@@ -806,13 +930,14 @@ scale и scale окна перемножатся — потребуется пе
 - **Исправлено/решается:** `Permissions=Internet` добавлен и сверен с
   `aurora-docs` 5.2.0; в §5b добавлены `UserDirs`, XDG-пути песочницы и
   локальный сервер; остаются произвольные подкаталоги `~` и устройство.
-- **Открыто/блокеры:** `Effect`/`NativeSurface` через штатный UI на
-  эмуляторе не воспроизведены (`ElementShader` и `SlugText` закрыты
-  2026-12-20, §5e); Windows-only `win32/handover_tests.rs` обновлён, но не
-  компилировался/не запускался; `cpu_first_tests.rs` — 997/1000 строк
-  (следующие тесты выносить в отдельный файл); стилистическая заметка к
-  `trim_matches` (clippy новых замечаний не дал); armv7hl-реальный desktop не
-  собирался; форк опубликован (F1/F4 выполнены).
+- **Открыто/блокеры:** `NativeSurface` воспроизведён 2026-12-20 (§5f);
+  `Effect` в release x86_64 недостижим (нужна сборка с office-engine/GPU);
+  `ElementShader` и `SlugText` закрыты (§5e); Windows-only
+  `win32/handover_tests.rs` обновлён, но не компилировался/не запускался;
+  `cpu_first_tests.rs` — 997/1000 строк (следующие тесты выносить в отдельный
+  файл); стилистическая заметка к `trim_matches` (clippy новых замечаний не
+  дал); armv7hl-реальный desktop не собирался; форк опубликован (F1/F4
+  выполнены).
 - **Ревью 2026-12-20 (§5e):** major про переводы `GpuJob::Failed` в
   `fail_gpu` (без `note_outlines_unavailable`) исправлен; `InvokeIntent`
   использует `call_message_with_options` и не декодирует тело ответа;
@@ -869,6 +994,13 @@ scale и scale окна перемножатся — потребуется пе
   `ru.omp.RuntimeManager.Intents1.InvokeIntent` (`sa{sv}a{sv}`) и
   `requestData["uri"]` сверены с `client_api` и референсом
   `yamusic-rs/aurora/src/sys.rs`.
+- Поиск 2026-12-20 (продолжение, MCP `aurora-docs`, версия 5.2.0):
+  `search` по `буфер обмена clipboard`, `BACKGROUND_VISIBLE`,
+  `set_window_flags`, `STATUSBAR_VISIBLE`, `qt_surface_extension` и
+  `search_code` по `set_window_flags`/`BACKGROUND_VISIBLE` — внутренние
+  Qt Wayland свойства в документации не описаны (для clipboard найден
+  только QML `Clipboard`/Qt `QClipboard`); решения по этим свойствам не
+  принимались.
 - Протокол Maliit: `/tmp/maliit-framework` (upstream `maliit/framework`,
   `dbus_interfaces/*.xml`, `connection/*.cpp`, `input-context/minputcontext.cpp`)
   и эмпирический probe-клиент на эмуляторе (Python ctypes `libdbus-1`):
