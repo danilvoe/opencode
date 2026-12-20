@@ -27,8 +27,8 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`
-(F1–F5 и правки 2026-12-20 — `8059394c`/`c9cb91c9`, docs `060c7caf`;
+ветка `aurora`, закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde`
+(F1–F5 и правки 2026-12-20 — `8059394c`/`c9cb91c9`/`77f537d6`;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
@@ -670,16 +670,27 @@ aarch64).
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `060c7caff9fbdfeffa1469702dfec713bd363206`
+  ветка `aurora`, ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde`
   (F1–F5 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
-  Slug-фоллбэк `c9cb91c9`, docs `060c7caf`). Пин обновлён в
+  Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`). Пин обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  RPM проверен с тем же кодом (временный клон `61f43106…`, удалён).
+  RPM проверен с тем же кодом (временный клон удалён).
 - **Дрейф базы форка от апстрима:** `aurora` стоит на `e0f37acc…`, а
   `anomalyco/rune` `dev` на 2026-12-20 — `6778d546…` (+673 коммита). Без
   синхронизации при бампе пина цена merge растёт; задача F8 (см.
   «Следующие шаги» п. 7, ритуал — `../rune-aurora/AURORA_PLAN.md` §2,
   правило — корневой `AGENTS.md` §2.10).
+- **Повторный запуск на TrustPhone T1 (2026-12-20, диагностика + фикс
+  host):** после закрытия приложения окно не показывается из-за
+  `wl_shell_surface.configure` после первого кадра и пропуска commit при
+  пустом `Put` (`redraw` в QML Home используется как ack-configure).
+  Исправлено в `rune-aurora/crates/rune-host/src/platform/cpu_frames/wayland.rs`
+  (+ `cpu_frames.rs`, `window/linux/cpu_frame.rs`; только Aurora + `wl_shell`
+  без `xdg_wm_base`). aarch64 RPM пересобран, установлен на T1 и проверен:
+  после закрытия запуск из списка приложений открывает окно полноэкранно
+  (Device, 2026-12-20). Форк закоммичен и запушен (`77f537d6`), пин
+  обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+  `packaging/aurora/build.sh`.
 - F2/F3 проверены unit-тестами Rune (host) и существующими degraded-render
   тестами; реальный `ElementShader` проверен плагином на эмуляторе
   (2026-12-20), `SlugText` воспроизведён и исправлен фоллбэком (2026-12-20),

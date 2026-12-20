@@ -1710,3 +1710,100 @@ Aurora 5.2.2.140, aarch64). MVK-T2101 (5.1.6/armv7hl) не проверялся.
   не компилировался/не запускался на Linux (нужен Windows-таргет/стенд).
 - Проверка очистки legacy-стадий CLI на эмуляторе/устройстве и сборка RPM
   не выполнялись (уровень host).
+
+## 2026-12-20 — продолжение 6: повторный запуск на T1 (диагностика + фикс host)
+
+**Уровень проверки:** Compiled (host); на TrustPhone T1 (Aurora 5.2.2.140,
+aarch64) выполнен только сбор диагностики под `devel-su`; RPM не
+пересобирался, установленный пакет не менялся. Исправление в форке не
+закоммичено и в пин не входит (по явной просьбе оператора — отдельно).
+
+### Симптом и диагностика (TrustPhone T1)
+
+- После закрытия приложения (`app stop` или закрытие карточки) повторный
+  запуск `audb app launch ru.lifeteo.opencode` или из списка приложений
+  создаёт процесс, но окно не показывается: сначала экран заставки, затем
+  приложение уходит в фоновую обложку Home; повторный тап по обложке снова
+  показывает бесконечную заставку. На эмуляторе 5.2.0.180 сценарий
+  работает. Процесс `ru.lifeteo.opencode` жив (22 потока, Wayland
+  подключён, CPU-paint потоки есть), sidecar `opencode-cli serve --service`
+  поднят.
+- Журнал `journalctl` под `devel-su`: после `DBus::Control::Start`
+  `ru.auroraos.homescreen.switcher` пишет `Minimizing is not supported on
+  wl-shell. Consider using xdg-shell instead.`, других ошибок нет.
+- `WAYLAND_DEBUG=client` (прямой запуск вне sandbox) показал порядок:
+  окно `wl_shell_surface#18.set_toplevel`, пустой `commit`, затем кадр
+  `attach/damage_buffer/commit`, и только после него — `qt_extended_surface
+  onscreen_visibility(2)`, `wl_keyboard.enter` и
+  `wl_shell_surface.configure(0, 720, 1600)`. После `frame` callback
+  `done` приложение создаёт следующий `wl_buffer`, но не делает
+  `attach/commit`: в `rune-host` `cpu_frames::wayland::present` при пустом
+  `Put` пропускает commit.
+- QML Home на T1 (`/usr/share/aurora-home/windowwrappers/WindowWrapper.qml`)
+  для `wl_shell` использует сигнал `QWaylandSurface::redraw` как аналог
+  `ack_configure`: `onWaitAck` ставит `redrawConnection.target`, а
+  `configureAcked = configured && !redrawConnection.target`. Без commit
+  после `configure` `redraw` не приходит, `configureAcked` остаётся
+  `false`, `SplashScreenWrapper` не меняет splash на окно, а
+  `StartupWatcher`/Home через таймаут сворачивает приложение в обложку.
+  На холодном/медленном первом запуске `configure` успевает прийти до
+  первого кадра (первый commit — уже после waitAck), поэтому окно
+  появляется; после закрытия кэши тёплые, первый кадр опережает
+  `configure`, и баг воспроизводится стабильно.
+
+### Исправление (host)
+
+- `rune-aurora/crates/rune-host/src/platform/cpu_frames/wayland.rs`:
+  в `Frames::new` определяется `aurora_wl_shell = running_on_aurora() &&
+  wl_shell && !xdg_wm_base`; хранится флаг `committed` (сбрасывается при
+  смене пула). В `present` при пустом `Put` после первого коммита для
+  этого режима слот, который `begin` уже заполнил копией/отрисовкой,
+  переприкрепляется, помечается `damage(1×1)` и коммитится через
+  `finish_present`; добавлен `commits_empty()`.
+- `rune-aurora/crates/rune-host/src/platform/cpu_frames.rs`: проброс
+  `commits_empty()` для `Frames` (X11/Mac/Fake — `false`).
+- `rune-aurora/crates/rune-host/src/window/linux/cpu_frame.rs`:
+  `armed = owed || !plan.is_empty() || cpu.frames.commits_empty()`, чтобы
+  пустой Aurora-коммит запрашивал `wl_surface.frame` и пейсился
+  композитором (замечание ревью).
+- Обычный Linux, xdg-shell и не-Aurora wl-shell сохраняют прежний пропуск
+  пустых кадров.
+- `rune-aurora/changelog/unreleased/2026-12-20-aurora-wl-shell-configure-commit.md`.
+- Проверки host: `cargo check -p rune-host --lib` — OK; `cargo clippy -p
+  rune-host --lib` — только существующие предупреждения; `scripts/file-size.sh`
+  — errors 0; `scripts/folder-shape.sh` — errors 0; `git diff --check` —
+  чисто.
+- Независимое ревью (read-only субагент): первое замечание major (пустой
+  commit без frame callback давал незаторможенный цикл redraw) исправлено
+  через `commits_empty()` + `armed`; повторное ревью — находок нет.
+- Сборка/установка/проверка на T1 (2026-12-20, Device): для сборки
+  использован временный git-коммит `81e69c6f` из рабочего дерева
+  `rune-aurora` (каталог `.aurora-build/rune-fork`, URL `file://`,
+  `AURORA_RUNE_FORK_REV=81e69c6f`). `./build.sh aarch64` с
+  `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-t1-fix`,
+  `AURORA_CLI_DIR` (готовый CLI 2.6.3 linux-arm64): бинарник 210 241 680
+  байт (sha256 `f3aad929a5d09d92e0a14b47fafcc8d604a78ab2b884b1b158dc1e183a42ad3f`),
+  RPM 215 504 546 байт (sha256
+  `4e9caebc26c5643d78768a8f5402a0bea19e6a8596e49594bae93b679244e667`),
+  test regular, `rpm-validator -p regular` OK (warning пустой rpath).
+  APM не заменил установленный 0.1.0-1 при первом install
+  (`alreadyInstalled: true, changed: false`) — выполнены `package
+  uninstall` + `package install` (`changed: true, verified: true`),
+  после переустановки permissions заново выданы через `audb permission
+  grant --all-requested --disable-prompt`; sha256 установленного
+  бинарника совпал со сборкой, CLI 2.6.3. На T1 сценарий: `app stop` →
+  открыть список приложений → поиск OpenCode → тап по иконке: окно
+  открылось полноэкранно за ~3 с (pid 22049), без ухода в обложку и без
+  зависшей заставки. Приложение оставлено установленным и запущенным.
+- Коммит/пуш/пин: исправление закоммичено в `rune-aurora` (`77f537d6`,
+  дерево совпадает со сборочным `81e69c6f`) и запушено в `origin/aurora`;
+  пин обновлён на `77f537d6adc4a176a14504d5fb4456b984e0cfde` в
+  `opencode/aurora/Cargo.toml`, `opencode/aurora/Cargo.lock` и
+  `packaging/aurora/build.sh` (пересборка после бампа пина не выполнялась,
+  код тот же).
+- Не выполнено: x86_64/эмулятор с этим исправлением не пересобирались.
+  Очистка: на T1 удалены временные файлы
+  `/tmp/{wl,wl2,direct,direct2}.log`, `/tmp/{wl,wl2,direct,direct2}.pid`,
+  `/tmp/trace.json`; на хосте удалены временный скрипт диагностики,
+  скриншоты, временный target-каталог, копия CLI и временный git-репозиторий
+  форка.

@@ -6,7 +6,7 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `060c7caff9fbdfeffa1469702dfec713bd363206`) с `Permissions=Internet;UserDirs`,
+  `77f537d6adc4a176a14504d5fb4456b984e0cfde`) с `Permissions=Internet;UserDirs`,
   встроенным `opencode-cli` 2.6.3 (локальный сервер), XDG-путями в
   whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
   `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
@@ -68,7 +68,7 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `060c7caff9fbdfeffa1469702dfec713bd363206` (локальный клон не обязателен; нужен
+  закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` и `aarch64` 19 прямых git-зависимостей Rune (включая
     `rune-kit-core` и `rune-theme-opencode`) перенаправляются на форк через
@@ -143,7 +143,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = 060c7caff9fbdfeffa1469702dfec713bd363206` для 19 прямых git-зависимостей Rune (включая
+       `rev = 77f537d6adc4a176a14504d5fb4456b984e0cfde` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -199,7 +199,7 @@ cd packaging/aurora
 | `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` (x86_64), `opencode/aurora/target-cross-aarch64` (aarch64) | target-каталог `opencode-desktop`; относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64 |
-| `AURORA_RUNE_FORK_REV` | `060c7caf…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_REV` | `77f537d6…` | закреплённая ревизия ветки `aurora` форка Rune |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64/aarch64) |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
 | `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64 `cross` (монтируется в контейнер) |
@@ -366,6 +366,18 @@ appraisal, staged-копия не создаётся). `OpenURI` каталог�
   `-Wl,--export-dynamic` в `build.sh`, `build.rs` в MVP).
 
 ## Статус проверок
+
+### 2026-12-20 (продолжение 6) — повторный запуск после закрытия (Device T1)
+
+TrustPhone T1/Aurora 5.2.2.140, aarch64. Исправление в форке Rune (коммит
+`77f537d6`, запушен, пин поднят): после `app stop` запуск из списка
+приложений (поиск OpenCode → иконка) открывает окно полноэкранно, без
+фоновой обложки и зависшей заставки. RPM 215 504 546 байт (sha256
+`4e9caebc…`), бинарник 210 241 680 байт (sha256 `f3aad929…`), test regular,
+`rpm-validator -p regular` OK; установлен через `package uninstall` +
+`package install` (APM не заменяет уже установленный 0.1.0-1 с тем же
+Release), permissions заново выданы `audb permission grant`. Подробности —
+`AURORA_HISTORY.md` (продолжение 6).
 
 ### 2026-12-20 (продолжение 4) — эмулятор после `cli.rs` и внешний сервер (Emulator + Device)
 
