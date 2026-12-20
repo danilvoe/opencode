@@ -1,7 +1,9 @@
 //! Full-window server connect screen (`packages/app/src/servers/connect/screen.tsx`,
 //! `screen.css`, `machine.ts`, `scanner.tsx`, and `packages/app/src/shell/routes/routes.tsx:120-139`):
 //! rendered in place of the workspace shell when no local server is active and either zero servers
-//! are configured or the lone configured HTTP server rejects credentials (`401`).
+//! are configured or the lone configured HTTP server rejects credentials (`401`). On native
+//! desktop a persisted disabled local server is still controllable, so Home's no-servers card
+//! handles it instead of this screen (see [`needs_screen`]).
 //!
 //! Uses explicit state machines for screen lifecycle, camera availability/probing, live QR
 //! scanning, and pairing/password submission, and updates the hosting page server's credentials
@@ -320,18 +322,25 @@ fn sync_stamp(s: &App) -> SyncStamp {
 }
 
 /// Evaluates the official route fallback condition (`routes.tsx:125-138`): when no controllable
-/// local server is active (web builds, explicit remote-only launches, or local server disabled),
-/// inspect the FULL configured server registry (`registry::list`, not `visible`): show when zero
-/// servers are configured or when the lone configured HTTP server is signed out (`401`).
+/// local server is active (web builds, explicit remote-only launches, or local server disabled by
+/// `--no-local-server`/env), inspect the FULL configured server registry (`registry::list`, not
+/// `visible`): show when zero servers are configured or when the lone configured HTTP server is
+/// signed out (`401`).
 fn needs_screen(s: &App) -> Option<Option<String>> {
     if !s.live() {
         return None;
     }
-    if super::has_local_server_slot() && !super::local_server_disabled() {
+    let local_controllable = super::has_local_server_slot() && !super::local_server_forced_disabled();
+    if local_controllable && !super::local_server_disabled() {
         return None;
     }
     let all = super::registry::list(s);
     if all.is_empty() {
+        // A persisted `disable_local_server` is still controllable: native Home draws its
+        // no-servers card with “Enable local server”, while this screen only offers remote servers.
+        if local_controllable {
+            return None;
+        }
         return Some(None);
     }
     if all.len() != 1 {

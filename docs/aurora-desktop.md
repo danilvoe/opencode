@@ -1439,6 +1439,86 @@ Windows-стенд не требуется.
 `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` очищены после снятия
 sha256. Ключи/сертификаты подписи не печатались.
 
+## 5k. 2026-12-20 (продолжение 10): окно подключения при отключённом локальном сервере
+
+Уровень: **Compiled + guardrails** (host), **RPM/Host-run** (aarch64
+cross-сборка, подпись, валидатор) и **Device** (TrustPhone T1, Aurora
+5.2.2.140, aarch64). Эмулятор и MVK-T2101 не перепроверялись.
+
+### Баг и исправление
+
+- Воспроизведено на TrustPhone T1: при сохранённом `disable_local_server`
+  (маркер `rune-opencode/no-local-server`) и отсутствии других серверов
+  приложение открывало полноэкранный `ConnectServerScreen` («Подключиться
+  к серверу») с полями pairing-ссылки/пароля, без кнопки включения локального
+  сервера; штатный Home с `no_servers_connected_home` был перекрыт, локальная
+  работа терялась.
+- Причина: `connect_screen::needs_screen` возвращал `Some(None)` для любого
+  `local_server_disabled()`, включая пользовательскую настройку
+  `disable_local_server`, хотя такой локальный сервер остаётся управляемым и
+  в native Home уже есть карточка с кнопкой «Включить локальный сервер».
+- Исправление в общем коде
+  `packages/desktop/apps/desktop/src/workspace/servers/connect_screen/mod.rs`:
+  при пустом `registry::list` экран подавляется, если
+  `has_local_server_slot() && !local_server_forced_disabled()`; при непустом
+  списке lone signed-out HTTP-сервер по-прежнему открывает форму входа.
+  Поведение web, explicit `--server`/`OPENCODE_SERVER_URL` и
+  `--no-local-server`/`OPENCODE_NO_LOCAL_SERVER` сохранено. Модульный doc
+  обновлён; отличие зафиксировано в `AURORA_FORK.md`.
+- Независимое ревью diff: blocker/major по коду нет (minor по сохранению
+  lone signed-out remote и doc учтены до сборки; запись в `AURORA_FORK.md`
+  добавлена).
+
+### Сборка и артефакты (Host-run)
+
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/.../target-aarch64-fix
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64` — холодная `cross`-сборка
+  4 мин 59 с, затем инкрементальная пересборка после уточнения `needs_screen`.
+- `bin/aarch64/ru.lifeteo.opencode` 210 241 680 байт (sha256
+  `5681fd00ef1484621b9cbc339823b10c3ba34a23e96f40f074d54fe50edb639e`);
+  ELF64 PIE AArch64, `/lib/ld-linux-aarch64.so.1`, `GLIBC max 2.35`,
+  `main` экспортирован, stripped.
+- RPM `.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-0.1.0-1.aarch64.rpm`
+  215 507 358 байт (sha256
+  `9461fac281a29f32c53be89b1c0d3a26aed527820340ceeaa9d293c87b4ef920`),
+  test regular, `rpm-validator -p regular` — OK (warning пустой rpath).
+- `scripts/guardrails.sh` — 14/14 passed; `git diff --check` — чисто.
+- APM на T1 не переустановил RPM с тем же `0.1.0-1`
+  (`alreadyInstalled: true, changed: false`), поэтому пакет снят
+  (`package uninstall`, данные приложения предварительно сохранены и
+  восстановлены) и установлен заново; установленный бинарник
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode` имеет
+  sha256 `5681fd00…`, права `Internet`/`UserDirs` выданы заново.
+
+### Проверка на устройстве (Device)
+
+- Исходный баг до установки исправления: при маркере `no-local-server` и
+  запуске приложения открывается `ConnectServerScreen` («Подключиться к
+  серверу», поля «Ссылка сопряжения»/«Использовать пароль»).
+- После установки нового RPM и запуска с тем же маркером: вместо
+  `ConnectServerScreen` показывается Home-карточка «Нет подключённых
+  серверов» с кнопками «Добавить сервер» и «Включить локальный сервер»
+  (русская локаль); нажатие «Включить локальный сервер» удаляет маркер,
+  запускает `/opt/app/ru.lifeteo.opencode/0.1.0-1/libexec/opencode-cli serve
+  --service` (pid 4411), открывает вкладку «Сессия» с композером проекта
+  «Проект по умолчанию»; `GET /api/info` на `http://127.0.0.1:49374` —
+  HTTP 200.
+- Динамический сценарий: Settings › Сервер › «…» локальной карточки
+  «TrustPhoneT1» → «Отключить локальный сервер» — процесс sidecar
+  остановлен, создан маркер `no-local-server`, приложение остаётся на
+  Home-карточке «Нет подключённых серверов» (полноэкранный
+  `ConnectServerScreen` не появляется); повторное «Включить локальный
+  сервер» снова поднимает sidecar и возвращает рабочую сессию.
+- Итоговое состояние T1: приложение остановлено, RPM `0.1.0-1` установлен,
+  бинарник sha256 `5681fd00…`, маркер `no-local-server` отсутствует,
+  локальный сервер доступен для следующего запуска.
+
+### Очистка §5k
+
+Удалены временные target-каталог, бэкап данных T1, скриншоты и артефакты
+`packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` после снятия sha256;
+ключи/сертификаты не печатались.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал

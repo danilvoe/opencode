@@ -92,6 +92,17 @@ test regular, `rpm-validator -p regular` OK; **MVK-T2101 был недоступ
 `OpenURI` каталога (`inode/directory`) и создание сессии с провайдером
 остаются открытыми (§5j `docs/aurora-desktop.md`).
 
+2026-12-20 (продолжение 10, **Compiled + guardrails, RPM, Device T1**):
+исправлен баг окна подключения при отключённом локальном сервере без других
+серверов — `connect_screen::needs_screen` больше не перекрывает native Home
+при persisted `disable_local_server` с управляемым локальным сервером, поэтому
+доступна кнопка «Включить локальный сервер»; fallback сохранён для web,
+explicit server, `--no-local-server`/env и lone signed-out remote. Проверено
+на TrustPhone T1 (Aurora 5.2.2.140): отключение локального сервера из Settings
+→ Home-карточка «Нет подключённых серверов» → включение → sidecar
+`/api/info` 200 и рабочая сессия; RPM/бинарник и подробности — §5k
+`docs/aurora-desktop.md`, `AURORA_HISTORY.md`.
+
 ## Цель этапа M0 (спайк)
 
 Ответить на вопрос: работает ли фреймворк Rune на ОС Аврора вообще, и можно

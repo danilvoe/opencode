@@ -2143,3 +2143,65 @@ x86_64) и Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).** MVK-T2101
   `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}`;
   `~/.cache/seer/ghostty-vt` (общий кэш, добавлен armv7hl-артефакт)
   оставлен. Ключи/сертификаты не печатались.
+
+## 2026-12-20 — продолжение 10: окно подключения при отключённом локальном сервере (Device T1)
+
+Уровень: **Compiled + guardrails** (host), **RPM/Host-run** (aarch64
+cross-сборка, подпись, валидатор) и **Device** (TrustPhone T1, Aurora
+5.2.2.140, aarch64). Эмулятор/MVK-T2101 не перепроверялись.
+
+### Баг
+
+- На T1 воспроизведено: при сохранённом `disable_local_server` (маркер
+  `rune-opencode/no-local-server`) и отсутствии других серверов запуск
+  показывает полноэкранный `ConnectServerScreen` («Подключиться к серверу»)
+  только с pairing-ссылкой/паролем — без возможности включить локальный
+  сервер; Home с кнопкой «Включить локальный сервер» перекрыт, локальная
+  работа недоступна.
+- Причина: `connect_screen::needs_screen` подавлялся только при
+  `local_server_disabled() == false`, хотя persisted `disable_local_server`
+  остаётся управляемым (не `--no-local-server`/env).
+
+### Исправление и ревью
+
+- `packages/desktop/apps/desktop/src/workspace/servers/connect_screen/mod.rs`:
+  при пустом `registry::list` экран не открывается, если
+  `has_local_server_slot() && !local_server_forced_disabled()`; для lone
+  signed-out remote и принудительно отключённого/отсутствующего слота
+  fallback сохранён. Модульный doc обновлён; запись добавлена в
+  `AURORA_FORK.md`, технический отчёт — `docs/aurora-desktop.md` §5k,
+  статус — `AURORA_PLAN.md`.
+- Независимое ревью: blocker/major по коду нет; minor о сохранении lone
+  signed-out remote и устаревшем doc исправлены до сборки; major о записи
+  в `AURORA_FORK.md` закрыт.
+
+### Проверки
+
+- `scripts/guardrails.sh` — 14/14 passed; `git diff --check` — чисто.
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/.../target-aarch64-fix
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64`: холодная сборка 4 мин 59 с +
+  инкрементальная после уточнения; бинарник 210 241 680 байт (sha256
+  `5681fd00ef1484621b9cbc339823b10c3ba34a23e96f40f074d54fe50edb639e`),
+  RPM 215 507 358 байт (sha256
+  `9461fac281a29f32c53be89b1c0d3a26aed527820340ceeaa9d293c87b4ef920`),
+  test regular, `rpm-validator -p regular` OK (warning пустой rpath).
+- Установка на T1: APM не переустановил тот же `0.1.0-1`
+  (`alreadyInstalled`, `changed: false`), поэтому после бэкапа данных
+  выполнены `package uninstall` и `package install`; установленный бинарник
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/bin/ru.lifeteo.opencode` — sha256
+  `5681fd00…`, права `Internet;UserDirs` выданы заново.
+- Device-сценарий: до исправления — `ConnectServerScreen`; после установки
+  с тем же маркером `no-local-server` — Home-карточка «Нет подключённых
+  серверов» с «Добавить сервер»/«Включить локальный сервер»; нажатие
+  «Включить локальный сервер» удаляет маркер, запускает
+  `/opt/app/.../libexec/opencode-cli serve --service`, открывает вкладку
+  «Сессия» с композером проекта «Проект по умолчанию», `/api/info` на
+  `http://127.0.0.1:49374` — HTTP 200. Динамически из Settings › Сервер ›
+  «…» → «Отключить локальный сервер» sidecar останавливается, приложение
+  остаётся на Home-карточке (без `ConnectServerScreen`); повторное включение
+  поднимает sidecar и возвращает сессию.
+- Итог: T1 оставлен с установленным aarch64 RPM `0.1.0-1` (sha256
+  `5681fd00…`), приложение остановлено, маркер `no-local-server`
+  отсутствует. Временный target, бэкап данных T1, скриншоты и артефакты
+  `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` удалены;
+  ключи/сертификаты не печатались.
