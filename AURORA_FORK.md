@@ -64,6 +64,17 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 ## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
 
+- Модель: **тонкий живой форк** от `anomalyco/rune` (не отвязанный mainline).
+  При каждом бампе пина Rune в `opencode` (и минимум раз в месяц) ветка
+  `aurora` синхронизируется с `upstream/dev` merge-коммитом; конфликты
+  решаются в пользу апстрима с сохранением аврорского поведения под
+  `running_on_aurora()`/`cfg`, новый аврорский код — отдельными модулями,
+  продуктовые решения — в аврорском слое `opencode`. Пин форка меняется
+  синхронно в `opencode/aurora/Cargo.toml`, `opencode/aurora/Cargo.lock` и
+  `packaging/aurora/build.sh`. Ритуал — `../rune-aurora/AURORA_PLAN.md` §2,
+  правило — корневой `AGENTS.md` §2.10; открытая задача синхронизации — F8
+  (выполняется отдельным этапом после закрытия F6/F7, без смешивания с
+  функциональными правками).
 - Расположение: `rune-aurora/` рядом с `opencode/` — локальный клон форка
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (вне git-репозитория
   `opencode`), чтобы не коммитить кодовую базу Rune в форк opencode.
