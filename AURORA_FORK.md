@@ -29,7 +29,16 @@ Permissions/XDG/локальный сервер/clipboard/CPU-only/`Export logs`
 мультисервер, отключение локального сервера, SSH-плагин); выявлен блокер
 secure-IME: `rune-host` отключает IME при `secure_focus`, поэтому Maliit не
 показывается для `SecretInput` — требуется правка форка (подробности —
-`docs/aurora-desktop.md` §5i); ранее — MVP-спайк Rune на эмуляторе
+`docs/aurora-desktop.md` §5i); 2026-12-20 (продолжение 8, F9, **Compiled +
+Tested host, Emulator x86_64 и Device TrustPhone T1**): добавлена
+Aurora-only политика secure-IME — для focused editable single-line secure
+полей разрешён Maliit с `ImePurpose::Password` без публикации cursor area/
+surrounding text/preedit, непустой `Ime::Commit` идёт через `Key::Text` +
+`InputCause::ImeCommit`; обычный Linux/другие платформы и multiline secure
+поля не менялись; коммит `b23ef826` запушен в форк, пин поднят,
+x86_64/aarch64 RPM собраны/подписаны/провалидированы, на эмуляторе и T1
+проверены клавиатура в поле пароля, ввод `commitString` (9 bullets) и
+Backspace (8 bullets); ранее — MVP-спайк Rune на эмуляторе
 AuroraOS-5.2.0.180 и устройстве MVK-T2101, Aurora 5.1.6.110, armv7hl).
 
 ## 1. Код `opencode` (ветка `avrora`)
@@ -44,7 +53,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `77f537d6adc4a176a14504d5fb4456b984e0cfde`). | появилось — спайк MVP (обновлено 2026-12-20) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); используется веткой `armv7hl` `build.sh` и как smoke-проверка Rune; зависит от форка `danilvoe/rune` (ветка `aurora`, rev `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`). | появилось — спайк MVP (обновлено 2026-12-20) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. | появилось — спайк MVP (обновлено 2026-12-19) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`, образ `opencode-aurora-aarch64`; `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu`); подтягивает/кэширует `opencode-cli` 2.6.3 по архитектуре (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64 — `aarch64-linux-gnu-strip` в образе); для **armv7hl** — MVP-крейт `opencode/aurora` cross-ом (`AURORA_DEVICE`). spec `ru.lifeteo.opencode` 0.1.0-1, `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
@@ -68,8 +77,8 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde`, F1–F7 и
-правки 2026-12-20; туда же входит фикс `wl_shell configure`); пины/манифесты
+закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`, F1–F7,
+F9 и правки 2026-12-20; туда же входит фикс `wl_shell configure`); пины/манифесты
 `packages/desktop` не меняются (F1 выполнен).
 
 ## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
@@ -96,28 +105,37 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   `baca8d1e` (F5: Maliit IME через peer-D-Bus),
   `8059394c` (OpenURI-интенты на Авроре), `c9cb91c9` (CPU-only Slug-фоллбэк),
   `77f537d6` (коммит кадра после `wl_shell configure` на Авроре),
+  `b23ef826` (F9: Aurora secure-IME и cursor-фильтр Maliit),
   `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5`/`060c7caf`
   (документация);
-  закреплённая ревизия — `77f537d6adc4a176a14504d5fb4456b984e0cfde`
-  (F1–F5 + правки 2026-12-20 + фикс `wl_shell configure`; запушена в `origin`).
+  закреплённая ревизия — `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
+  (F1–F5, F9 + правки 2026-12-20 + фикс `wl_shell configure`; запушена в `origin`).
   Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `77f537d6…`. Финальная aarch64
-  сборка RPM проверена с локального клона с тем же деревом (`81e69c6f…`,
-  затем коммит `77f537d6…`; временный клон после сборки удалён).
+  `packaging/aurora/build.sh` обновлён на `b23ef826…`. Предыдущие aarch64
+  сборки RPM проверялись с локальных клонов (`81e69c6f…`, затем коммит
+  `77f537d6…`; временные клоны после сборки удалены).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
   [`../rune-aurora/AURORA_PLAN.md`](../rune-aurora/AURORA_PLAN.md).
-- Открытое требование к форку (2026-12-20, §5i `docs/aurora-desktop.md`):
-  на Авроре без аппаратной клавиатуры `SecretInput`/secure-поля недоступны,
-  т.к. `crates/rune-host/src/input/host_events/ime.rs:268`
-  (`ImeState::step_input`) отключает IME при `secure_focus`
-  (`want_enabled = input.area.is_some() && !input.secure_focus &&
-  input.focused`; `ime_sync_step_inner` ~396 передаёт
-  `secure_focus: rt.has_secure_focus()`), а Maliit-мост
+- Требование F9 к форку (2026-12-20, §5i `docs/aurora-desktop.md`):
+  на Авроре без аппаратной клавиатуры `SecretInput`/secure-поля были
+  недоступны, т.к. `rune-host` (`crates/rune-host/src/input/host_events/ime.rs`,
+  `ImeSync::step_input`) отключал IME при `secure_focus`, а Maliit-мост
   (`crates/rune-window/src/unix/wayland/state.rs:414,464`) требует
-  `st.has_focus() && st.ime_allowed`. Нужно на Авроре разрешить Maliit для
-  secure single-line полей без публикации окружающего текста/preedit
-  (например, отдельная политика `ImePurpose::Password`/`running_on_aurora()`),
-  затем бамп пина и пересборка RPM.
+  `st.has_focus() && st.ime_allowed`. **Реализовано 2026-12-20, коммит
+  `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` запушен в `origin/aurora`,
+  пин поднят (Compiled + Tested host, Emulator x86_64, Device TrustPhone T1):**
+  на Linux при `running_on_aurora()` для focused editable single-line secure
+  поля разрешён IME с `ImePurpose::Password` без публикации cursor area/
+  surrounding text/preedit; непустой `Ime::Commit` (Maliit `commitString`)
+  маршрутизируется через существующий secure-путь `Key::Text` +
+  `InputCause::ImeCommit`, т.к. `TextEdit::ime` для secure-полей игнорирует
+  IME-события; в Maliit `MaliitTarget`/`state_information` не публикуют
+  `cursorRectangle` для Password. RPM x86_64/aarch64 собраны, подписаны
+  test regular, `rpm-validator -p regular` OK; на эмуляторе
+  AuroraOS-5.2.0.180 и TrustPhone T1 (Aurora 5.2.2.140) клавиатура остаётся
+  видимой в поле «Пароль», `audb text "secret123"` даёт 9 bullets,
+  Backspace — 8 bullets. Подробности — `docs/aurora-desktop.md` §5i и
+  `AURORA_HISTORY.md` (продолжение 8).
 
 Причина отличий: оконный слой Rune на Linux использует первый-party Wayland
 (`rune-wayland` + `rune-window`) и требует глобал `xdg_wm_base`; композитор
@@ -158,6 +176,12 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `crates/rune-shell/src/aurora_intent.rs`, `aurora_intent_tests.rs`, `lib.rs`, `open_path/freedesktop.rs`, `open_url.rs` | Aurora `OpenURI`: на Linux при `ID=auroraos` `open_path`/`reveal_path`/`open_url` вызывают `ru.omp.RuntimeManager.Intents1.InvokeIntent` (`sa{sv}a{sv}`, `requestData["uri"]`) вместо XDG portal/FileManager1/`xdg-open`; `Reveal` открывает URI каталога (родителя для файла), `open_url` — асинхронно через `portal::spawn`; ошибки логируются, ответ не декодируется (`call_message_with_options`); обычный Linux и другие платформы не меняются. `aurora-docs` 5.2.0 `standard_intents` (2026-12-20): `OpenURI` принимает `uri`, для `file://` проверяет права чтения. | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64: `InvokeIntent "OpenURI"` с `file:///home/defaultuser/Downloads`, `Operation failed` из-за отсутствия intentresolver; коммит `8059394c`) |
 | `changelog/unreleased/2026-12-20-aurora-cpu-only-slug-fallback.md`, `2026-12-20-aurora-openuri-intents.md` | Changelog правок 2026-12-20. | появилось — в форке (ветка `aurora`, `8059394c`/`c9cb91c9`) |
 
+| `crates/rune-host/src/input/host_events/ime.rs`, `ime/events.rs`, `ime/aurora_secure.rs` (новый) | F9: Aurora-only (Linux + `running_on_aurora()`) политика secure-IME: `ImeStepInput.secure_password` разрешает IME для focused editable single-line secure поля с `ImePurpose::Password` и `cursor_area=None`; `ime_sync_step_inner` проверяет политику только при `secure_focus`; `ime_core_with_aurora` перехватывает непустой `Ime::Commit` для такого поля до `TextEdit::ime` и вызывает `RuntimeCore::commit_secure_text` (`Key::Text` + `InputCause::ImeCommit`); `Preedit`, пустой `Commit`, `Select`, multiline secure поля и обычный Linux/другие платформы идут прежним путём. | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64 + Device T1; коммит `b23ef826`, запушен, пин поднят) |
+| `crates/rune-runtime/src/runtime/input/keys/focused.rs` | F9: cfg `commit_secure_text` расширен на `target_os = "linux"`, чтобы Aurora-путь переиспользовал существующий secure-коммит (`Key::Text` + `InputCause::ImeCommit`); сигнатура/логика/другие платформы не менялись. | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64 + Device T1; коммит `b23ef826`) |
+| `crates/rune-window/src/unix/wayland/{state.rs,maliit/machine.rs,maliit/tests.rs}` | F9: `MaliitTarget` не получает `ime_cursor_area` для `ImePurpose::Password` (включая stale-курсор предыдущего поля), а `state_information` не публикует `cursorRectangle` для password-цели; клавиатура по-прежнему показывается через `Show`; новый тест `password_target_never_publishes_cursor_rectangle`. | появилось — 2026-12-20 (Compiled + Tested host: `rune-window` 130 passed с `wayland,wayland-dlopen`, `wayland-core` check OK; Emulator x86_64 + Device T1; коммит `b23ef826`) |
+| `crates/rune/src/input/host_events/ime_linux_tests.rs`, `ime_win32_tests.rs`, `crates/rune/src/input/host_events_ime_tests.rs` | F9: host-тесты политики/шага `ImeSync` (пароль на Авроре, отказ без политики, отсутствие cursor area даже при заданном `area`, порядок `ime_ops`, переход normal→secure→normal, `clear()`, отказ/возврат purpose), маршрутизации secure-коммита как `ImeCommit` и игнора preedit/пустого commit/не-Aurora/multiline, обычного non-secure поля на Aurora; Windows-тесты дополнены `secure_password: false`. | появилось — 2026-12-20 (Compiled + Tested host: 28 passed в `input::host_events::ime`, 23 passed `secure_text`) |
+| `changelog/unreleased/2026-12-20-aurora-secure-ime.md` | F9: changelog Aurora secure-IME политики. | появилось — 2026-12-20 (в форке, коммит `b23ef826`) |
+
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
 `qt_surface_extension` создаётся только для `wl_shell`-окон.
@@ -170,6 +194,63 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 - `cargo test -p rune-wayland` — 16 passed; `--no-default-features --features wayland-core` — 16 passed;
 - `cargo check -p rune-window --features wayland-core` — OK;
 - `cargo test -p rune-window --lib --features wayland,wayland-dlopen` — 112 passed.
+
+Проверки форка 2026-12-20 (F9, коммит `b23ef826`; Compiled + Tested host):
+
+- `cargo test -p rune --lib input::host_events::ime` — 28 passed, 0 failed
+  (включая `aurora_secure_password_step_enables_password_purpose_without_cursor_area`,
+  `aurora_secure_single_line_commit_routes_as_ime_commit_and_ignores_preedit`
+  (`#[cfg(target_os = "linux")]`), `aurora_secure_multiline_commit_is_not_intercepted`,
+  `aurora_plain_field_commit_keeps_ordinary_ime_routing`,
+  `aurora_secure_ime_policy_only_allows_aurora_secure_single_line`);
+- `cargo test -p rune --lib secure_text` — 23 passed, 0 failed;
+- `cargo test -p rune-window --lib --features wayland,wayland-dlopen` — 130
+  passed (включая `password_target_never_publishes_cursor_rectangle`);
+  `cargo check -p rune-window --lib --features wayland-core` — OK;
+- `cargo check -p rune-host --lib` и `cargo check -p rune-runtime --lib` — OK
+  (только существующие предупреждения);
+- `cargo clippy -p rune-host -p rune-runtime --lib --message-format=short` и
+  `cargo clippy -p rune-window --lib --features wayland,wayland-dlopen
+  --message-format=short` — без предупреждений в изменённых файлах F9
+  (только существующие warnings);
+- `bash scripts/file-size.sh` — errors 0 (`ime_linux_tests.rs` 897,
+  `host_events_ime_tests.rs` 883, `state.rs` 776, `machine.rs` 383,
+  `maliit/tests.rs` 206); `bash scripts/folder-shape.sh` — errors 0;
+  `git diff --check` — чисто. Хост — обычный Linux (`running_on_aurora()=false`),
+  Aurora-ветка покрыта явными `ime_core_with_aurora(..., true)` и
+  `ImeStepInput.secure_password`; не-Linux cfg (Windows/macOS/wasm) не
+  собирались.
+
+Проверка F9 на эмуляторе x86_64 и TrustPhone T1 (2026-12-20, Emulator + Device):
+
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop-f9
+  AURORA_BUILD_JOBS=12 ./build.sh x86_64` — 5 мин 05 с; бинарник 232 048 480
+  байт (sha256 `2bb665cec38d25d3d6d5cb24066355de0eb925a9ec9e4a17c9b4d96b2d41b49d`),
+  `opencode-cli` 269 670 576 байт (`ad17f724…`), RPM 221 236 484 байт (sha256
+  `cb480edc136659741dfc325879dd5aed1835494ef70ba414ce1aaa238253c4b1`),
+  test regular, `rpm-validator -p regular` OK (warning пустой rpath);
+  `audb --device emulator package uninstall` + `package install`
+  (`installed: true, verified: true`), permissions `Internet;UserDirs`.
+- Эмулятор AuroraOS-5.2.0.180 (после перезапуска зависшего `io-error`
+  эмулятора): `Settings › Сервер › Добавить сервер › Использовать пароль`
+  → тап по полю «Пароль» — Maliit остаётся показанной (фокусная рамка на
+  поле), `audb text "secret123"` → 9 bullets, тап Backspace → 8 bullets;
+  `app stop` — процесс остановлен.
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop-f9-aarch64
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64` — 5 мин 03 с; бинарник 210 311 312
+  байт (sha256 `a3f3373b3ec488e800b9f166987b6b87174b5acecead167799e3cfbd3b2df295`),
+  `opencode-cli` 263 179 256 байт (`66fcf3d8…`), RPM 215 542 807 байт (sha256
+  `c5ab83aef467179b4d343acd23b216eb0a7fdce0ebe4854949fa16bb8e7007a4`),
+  test regular, `rpm-validator -p regular` OK.
+- TrustPhone T1 (Aurora 5.2.2.140, aarch64, Device): `package uninstall` +
+  `package install` (`installed: true, verified: true`), permissions
+  `Internet;UserDirs`, локальный сервер `TrustPhoneT1` healthy; тот же
+  сценарий `Settings › Сервер › Добавить сервер › Использовать пароль` —
+  в поле «Пароль» Maliit остаётся видимой, `audb text "secret123"` → 9
+  bullets, Backspace → 8 bullets; `app stop` (приложение остановлено,
+  пакет оставлен установленным). Эмулятор оставлен запущенным, пакет
+  установлен, приложение остановлено; временные target-каталоги, RPM-сборка
+  и скриншоты удалены.
 
 Проверки форка 2026-12-19 (Compiled + Tested, host, F2/F3):
 
@@ -367,7 +448,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
   файл», открывается URI каталога (`~/Downloads`); `rune::reveal_path`
   асинхронный/best-effort — ошибка в логе, не в UI;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde` (F1–F5 + правки 2026-12-20 + фикс `wl_shell configure`); Windows-only
+  `aurora`, закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` (F1–F5 + правки 2026-12-20 + фикс `wl_shell configure`); Windows-only
   `handover_tests.rs` не компилировался/не запускался;
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для
   `.desktop` к тому моменту сверено разрешение `Internet` (сеть;

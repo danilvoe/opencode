@@ -1275,6 +1275,25 @@ secure-поля Rune) невозможно заполнить с экрана; `
 текст/не давая preedit, либо отдельный `ImePurpose::Password`-путь), после
 чего — бамп пина и пересборка RPM.
 
+**Статус F9 (2026-12-20, Compiled + Tested host, Emulator x86_64, Device
+TrustPhone T1):** реализовано в `rune-aurora` — на Linux при
+`running_on_aurora()` focused editable single-line secure поле получает
+`ImePurpose::Password` (cursor area/окружающий текст/preedit не публикуются,
+`MaliitTarget`/`state_information` не отправляют `cursorRectangle`), а
+непустой `Ime::Commit` (Maliit `commitString`) маршрутизируется до
+`TextEdit::ime` через `commit_secure_text` (`Key::Text` +
+`InputCause::ImeCommit`); обычный Linux/Windows/macOS/wasm/Android/iOS и
+multiline secure поля не менялись. Коммит `b23ef826` запушен в
+`origin/aurora`, пин поднят в `aurora/Cargo.toml`, `aurora/Cargo.lock`,
+`packaging/aurora/build.sh`. Проверки host: `input::host_events::ime` — 28
+passed, `secure_text` — 23 passed, `rune-window` — 130 passed, clippy без
+новых замечаний в изменённых файлах, `file-size`/`folder-shape` errors 0;
+независимое ревью замечания закрыты. RPM x86_64/aarch64 собраны, подписаны
+test regular, `rpm-validator -p regular` OK. На эмуляторе AuroraOS-5.2.0.180
+и TrustPhone T1 (5.2.2.140) в «Добавить сервер › Использовать пароль»
+клавиатура в поле «Пароль» остаётся видимой, `audb text "secret123"` даёт
+9 bullets, Backspace — 8 bullets. MVK-T2101/5.1.6/armv7hl не проверялся.
+
 ### Ограничения §5i
 
 - HTTPS/TLS через OS root store и самоподписанный сертификат не

@@ -27,8 +27,8 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde`
-(F1–F5 и правки 2026-12-20 — `8059394c`/`c9cb91c9`/`77f537d6`;
+ветка `aurora`, закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
+(F1–F5, F9 и правки 2026-12-20 — `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
@@ -55,6 +55,18 @@ health, переименование, мультисервер/проекты, �
 выявлены блокеры: secure-поля Rune не показывают Maliit (пароль нельзя
 ввести с экрана, нужна правка форка), SSH-плагин в песочнице получает
 `ssh: Permission denied (os error 13)` (§5i `docs/aurora-desktop.md`).
+2026-12-20 (продолжение 8, F9, **Compiled + Tested host, Emulator x86_64,
+Device TrustPhone T1**): Aurora secure-IME политика реализована в форке
+Rune (Maliit с `ImePurpose::Password` для focused editable single-line
+secure полей без публикации cursor area/окружающего текста/preedit; непустой
+`Ime::Commit` идёт через `Key::Text` + `InputCause::ImeCommit`; для
+Password-цели `MaliitTarget`/`state_information` не отправляют
+`cursorRectangle`); `input::host_events::ime` — 28 passed, `secure_text` — 23
+passed, `rune-window` — 130 passed, clippy без новых замечаний в изменённых
+файлах; коммит `b23ef826` запушен, пин поднят; RPM x86_64/aarch64 собраны,
+подписаны (`test regular`) и провалидированы; на эмуляторе и T1 в поле
+«Пароль» Maliit остаётся видимой, `audb text "secret123"` даёт 9 bullets,
+Backspace — 8 bullets.
 
 ## Цель этапа M0 (спайк)
 
@@ -590,12 +602,12 @@ aarch64).
      `10.0.2.15:4098`); DNS/имя хоста и интернет не проверялись.
    - **По адресу + паролю:** логика/health/сохранение проверены на
      эмуляторе (включая неверный пароль и невалидный URL; корректный
-     пароль введён через временный `uinput`-хелпер); **открыт блокер:**
-     secure-поля Rune не показывают Maliit на Авроре (`secure_focus`
-     отключает IME, мост Maliit скрывает клавиатуру) — с сенсорного экрана
-     пароль не ввести; нужна правка форка Rune + бамп пина и пересборка
-     RPM. Хранение — SQLite `opencode.sqlite` (`opencode.global.dat`/
-     `server`), не `servers.json`.
+     пароль введён через временный `uinput`-хелпер); secure-IME закрыт
+     правкой F9 (2026-12-20): коммит `b23ef826` в форке запушен, пин поднят,
+     RPM пересобраны, на эмуляторе и T1 в поле «Пароль» Maliit остаётся
+     видимой, `commitString` вводит символы (9 bullets), Backspace удаляет
+     (8 bullets). Хранение — SQLite `opencode.sqlite`
+     (`opencode.global.dat`/`server`), не `servers.json`.
    - **HTTPS/сертификаты:** не проверялось (TLS до удалённого сервера через
      OS root store, самоподписанный сертификат); сверить с `aurora-docs`
      5.2.0 (`desktop_requirements`, `security_profiles`).
@@ -638,6 +650,37 @@ aarch64).
    Отвязанный «полноценный» форк без синхронизации — только по явному решению
    оператора. Детали, команды и критерии — `../rune-aurora/AURORA_PLAN.md` §2
    («Синхронизация с апстримом») и корневой `AGENTS.md` §2.10.
+8. **F9 — secure-IME на Авроре (закрыто 2026-12-20; Compiled + Tested host,
+   Emulator x86_64, Device TrustPhone T1).** В
+   `rune-aurora/crates/rune-host/src/input/host_events/ime.rs` и новом
+   `ime/aurora_secure.rs` политика на Linux+`running_on_aurora()` разрешает
+   IME для focused editable single-line secure поля с `ImePurpose::Password`
+   и `cursor_area=None` (курсор подавляется в `step_input`); `ime/events.rs`
+   (`ime_core_with_aurora`) перехватывает непустой `Ime::Commit` до
+   `TextEdit::ime` и передаёт его в `RuntimeCore::commit_secure_text`
+   (`Key::Text` + `InputCause::ImeCommit`, cfg расширен на
+   `target_os = "linux"` в
+   `crates/rune-runtime/src/runtime/input/keys/focused.rs`); в
+   `rune-window` `MaliitTarget` не получает `ime_cursor_area` для Password, а
+   `state_information` не публикует `cursorRectangle` (включая stale-курсор
+   предыдущего поля). Окружающий текст/preedit не публикуются; обычный Linux/
+   Windows/macOS/wasm/Android/iOS и multiline secure поля не менялись.
+   Проверки host: `cargo test -p rune --lib input::host_events::ime` —
+   28 passed, `secure_text` — 23 passed, `cargo test -p rune-window --lib
+   --features wayland,wayland-dlopen` — 130 passed, `cargo check -p rune-window
+   --lib --features wayland-core` OK, clippy без новых замечаний в изменённых
+   файлах, `file-size`/`folder-shape` errors 0; независимое ревью (2 major +
+   2 minor) закрыто, повторное ревью подтвердило исправления.
+   Коммит `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` запушен в `origin/aurora`;
+   пин синхронно поднят в `opencode/aurora/Cargo.toml`, `aurora/Cargo.lock`,
+   `packaging/aurora/build.sh` (и актуальных README/Cross.toml).
+   RPM: x86_64 221 236 484 байт (`cb480edc…`), aarch64 215 542 807 байт
+   (`c5ab83ae…`), оба подписаны test regular, `rpm-validator -p regular` OK.
+   Emulator x86_64 (AuroraOS-5.2.0.180) и TrustPhone T1 (Aurora 5.2.2.140):
+   поле «Пароль» в «Добавить сервер › Использовать пароль» удерживает Maliit
+   с фокусом, `audb text "secret123"` → 9 bullets, Backspace → 8 bullets
+   (подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5i).
+   Открыто: MVK-T2101/5.1.6/armv7hl не проверялся.
 
 ## Блокеры/риски
 
@@ -658,9 +701,7 @@ aarch64).
 - **Внешний/удалённый сервер (частично проверен 2026-12-20, §5i):**
   pairing-ссылка, адрес+пароль (логика/health), мультисервер, health,
   отключение локального сервера, удаление/переименование проверены на
-  эмуляторе и T1. Блокеры/открыто: secure-поля Rune отключают Maliit
-  (`secure_focus` → IME disabled) — пароль на сенсорном устройстве не
-  ввести без правки форка; SSH-плагин в песочнице получает
+  эмуляторе и T1. Блокеры/открыто: SSH-плагин в песочнице получает
   `ssh: Permission denied (os error 13)`; не проверялись TLS/HTTPS через
   OS root store, pairing QR-плагин/OpenTunnel, DNS/имя хоста, создание
   сессии на внешнем сервере, MVK/armv7hl (пункт 6 «Следующих шагов»).
@@ -670,11 +711,12 @@ aarch64).
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde`
-  (F1–F5 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
-  Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`). Пин обновлён в
-  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  RPM проверен с тем же кодом (временный клон удалён).
+  ветка `aurora`, ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`
+  (F1–F5, F9 и правки 2026-12-20: OpenURI-интенты `8059394c`, CPU-only
+  Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
+  `b23ef826`). Пин обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+  `packaging/aurora/build.sh`; RPM x86_64/aarch64 пересобраны и проверены на
+  эмуляторе и T1.
 - **Дрейф базы форка от апстрима:** `aurora` стоит на `e0f37acc…`, а
   `anomalyco/rune` `dev` на 2026-12-20 — `6778d546…` (+673 коммита). Без
   синхронизации при бампе пина цена merge растёт; задача F8 (см.

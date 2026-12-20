@@ -1841,3 +1841,198 @@ aarch64) выполнен только сбор диагностики под `d
   Рабочее дерево `opencode/` содержит только изменения этой задачи; в
   `rune-aurora/` остались только незакоммиченные правки текущей задачи
   secure IME (не трогались).
+
+## 2026-12-20 — продолжение 8: F9 secure-IME на Авроре (host, Emulator, Device T1)
+
+**Уровень проверки: Compiled + Tested (host), Emulator (AuroraOS-5.2.0.180,
+x86_64) и Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).** MVK-T2101
+(5.1.6/armv7hl) не проверялся. Коммит форка
+`b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` запушен в `origin/aurora`, пин
+поднят, RPM x86_64/aarch64 собраны/подписаны/провалидированы. Изменения
+общего кода `opencode/packages/desktop` и пины апстрима не менялись.
+
+### Задача
+
+Закрыть блокер F9 из §5i (`docs/aurora-desktop.md`): на Авроре без
+аппаратной клавиатуры `SecretInput`/secure-поля не показывали Maliit, потому
+что `ImeSync::step_input` отключал IME при `secure_focus`, а `TextEdit::ime`
+для secure-поля игнорирует `Ime::Commit` (`commitString`).
+
+### Реализовано (форк Rune, ветка `aurora`)
+
+- `crates/rune-host/src/input/host_events/ime/aurora_secure.rs` (новый):
+  `aurora_secure_ime_policy(on_aurora, secure_single_line)` (только
+  Аврора + focused editable single-line secure поле),
+  `aurora_secure_ime_enabled(rt, on_aurora)` через
+  `RuntimeCore::focused_editable_input()`, и на Linux
+  `intercept_secure_commit(rt, ime, on_aurora, has_select)` — непустой
+  `Ime::Commit` при `select.is_none()` передаёт текст в
+  `RuntimeCore::commit_secure_text` (`std::mem::take`, без move out of
+  `Drop`-типа `Ime`) и возвращает `None`; `Preedit`/пустой `Commit`/`Select`
+  и остальные события идут прежним путём. Модуль подключён в `ime.rs`,
+  `aurora_secure_ime_policy` реэкспортирован `#[doc(hidden)]`.
+- `crates/rune-host/src/input/host_events/ime.rs`:
+  `ImeStepInput.secure_password` (Aurora policy), в `step_input`:
+  `secure_password = input.secure_focus && input.secure_password`,
+  эффективный `purpose = ImePurpose::Password`, `want_enabled = input.focused
+  && ((input.area.is_some() && !input.secure_focus) || secure_password)`;
+  `ImeSync::step()` и `ime_sync_step_inner` обновлены; в
+  `ime_sync_step_inner` `running_on_aurora()` проверяется только при
+  `secure_focus` (короткое замыкание), `purpose` для обычных полей прежний;
+  `cursor_area` принудительно `None` при `secure_password` (даже если
+  вызывающий передал `area: Some`).
+- `crates/rune-window/src/unix/wayland/state.rs`,
+  `maliit/machine.rs`, `maliit/tests.rs`: `MaliitTarget` для
+  `ImePurpose::Password` не получает `ime_cursor_area` (включая stale от
+  предыдущего поля), а `state_information` не публикует `cursorRectangle` для
+  Password (клавиатура всё так же показывается через `Show`); тест
+  `password_target_never_publishes_cursor_rectangle`.
+- `crates/rune-host/src/input/host_events/ime/events.rs`:
+  `ime_core` на Linux вызывает `ime_core_with_aurora(..., running_on_aurora())`,
+  на остальных платформах — `false`; новый `#[doc(hidden)]
+  ime_core_with_aurora` перед обычной маршрутизацией применяет
+  `intercept_secure_commit`, а для остальных событий сохраняет прежнее
+  поведение (`Select` + `rt.ime`).
+- `crates/rune-runtime/src/runtime/input/keys/focused.rs`: cfg
+  `commit_secure_text` расширен на `target_os = "linux"` (существующий
+  Android/test-механизм; логика/сигнатура не менялись) — secure-коммит
+  идёт как `Key::Text` с `InputCause::ImeCommit`.
+- Тесты: `crates/rune/src/input/host_events/ime_linux_tests.rs` — 4 новых
+  теста (шаг `ImeSync` с паролем: порядок `ime_ops`, подавление cursor area
+  даже при `area: Some`, переход normal→secure→normal, `clear()`; secure
+  single-line commit на Авроре (`#[cfg(target_os = "linux")]`) → `Key::Text`
+  с `InputCause::ImeCommit`, preedit/пустой commit/не-Aurora игнорируются;
+  multiline secure не перехватывается; обычное non-secure поле на Авроре
+  идёт обычной маршрутизацией); `crates/rune/src/input/host_events_ime_tests.rs`
+  — тест чистой политики; `ime_win32_tests.rs` — оба литерала `ImeStepInput`
+  получили `secure_password: false`. Changelog:
+  `rune-aurora/changelog/unreleased/2026-12-20-aurora-secure-ime.md`.
+- Обычный Linux (`running_on_aurora()=false`), Windows, macOS, wasm,
+  Android/iOS и multiline secure поля по коду сохраняют прежние ветки;
+  не-Linux конфигурации на этом хосте не собирались. Windows-only
+  `win32/handover_tests.rs` не запускался.
+
+### Проверки (host)
+
+- `CARGO_TARGET_DIR=/tmp/.../rune-f9-target cargo test -p rune
+  --lib input::host_events::ime` (холодная сборка 8 мин 57 с, затем
+  инкрементально после исправлений ревью) — **28 passed, 0 failed**; в т.ч.
+  новые `aurora_secure_password_step_enables_password_purpose_without_cursor_
+  area`, `aurora_secure_single_line_commit_routes_as_ime_commit_and_ignores_
+  preedit`, `aurora_secure_multiline_commit_is_not_intercepted`,
+  `aurora_plain_field_commit_keeps_ordinary_ime_routing`,
+  `aurora_secure_ime_policy_only_allows_aurora_secure_single_line`;
+  существующий `secure_field_non_field_blur_and_window_focus_loss_disable_
+  ime_strictly` (не-Аврора) прошёл.
+- `CARGO_TARGET_DIR=... cargo test -p rune --lib secure_text` — **23 passed,
+  0 failed**.
+- `CARGO_TARGET_DIR=... cargo test -p rune-window --lib --features
+  wayland,wayland-dlopen` — **130 passed, 0 failed** (включая
+  `password_target_never_publishes_cursor_rectangle`);
+  `CARGO_TARGET_DIR=... cargo check -p rune-window --lib --features
+  wayland-core` — OK (не-Aurora Wayland-ветка без `wayland-full` собирается).
+- `cargo check -p rune-host --lib` и `cargo check -p rune-runtime --lib` —
+  OK (существующие предупреждения); до этого субагент получал те же OK.
+- `cargo clippy -p rune-host -p rune-runtime --lib --message-format=short` и
+  `cargo clippy -p rune-window --lib --features wayland,wayland-dlopen
+  --message-format=short` — без предупреждений в изменённых файлах F9 (все
+  предупреждения существующие); проверка фильтром по затронутым путям —
+  пусто.
+- `bash scripts/file-size.sh` — errors 0 (`ime_linux_tests.rs` 897,
+  `host_events_ime_tests.rs` 883, `ime.rs` 673, `aurora_secure.rs` 49,
+  `events.rs` 288, `focused.rs` 765, `state.rs` 776, `machine.rs` 383,
+  `maliit/tests.rs` 206); `bash scripts/folder-shape.sh` — errors 0;
+  `git diff --check` — чисто.
+- Источник по Авроре: `aurora-docs` 5.2.0 `guides/keyboard/keyboard`
+  (системная клавиатура Silica/Qt); протокол Maliit в документации не
+  описан (зафиксировано ранее, сверка локальными исходниками/записями §5c).
+- Временный target-каталог `/tmp/.../rune-f9-target` удалён
+  после проверок; артефакты в `rune-aurora/` не создавались (git status
+  показывает только исходники/доки/новый changelog).
+
+### Коммит/пуш/пин и RPM
+
+- `rune-aurora`: коммит `b23ef826` (`Аврора: разрешить secure-IME на
+  Авроре`, 12 файлов, +443/−33) и `git push origin aurora`
+  (`77f537d6..b23ef826`).
+- Пин синхронно обновлён на `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` в
+  `opencode/aurora/Cargo.toml`, `opencode/aurora/Cargo.lock`,
+  `opencode/packaging/aurora/build.sh`; актуальные ссылки также обновлены в
+  `aurora/README.md`, `aurora/Cross.toml`, `packaging/aurora/README.md`,
+  `docs/aurora-mvp.md`; исторические записи не переписывались.
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop-f9
+  AURORA_BUILD_JOBS=12 ./build.sh x86_64` (5 мин 05 с): бинарник 232 048 480
+  байт (sha256 `2bb665cec38d25d3d6d5cb24066355de0eb925a9ec9e4a17c9b4d96b2d41b49d`),
+  `opencode-cli` 2.6.3 269 670 576 байт (`ad17f724…`), RPM 221 236 484 байт
+  (sha256 `cb480edc136659741dfc325879dd5aed1835494ef70ba414ce1aaa238253c4b1`),
+  подписан test regular, `rpm-validator -p regular` OK (warning пустой rpath).
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-desktop-f9-aarch64
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64` (5 мин 03 с): бинарник 210 311 312
+  байт (sha256 `a3f3373b3ec488e800b9f166987b6b87174b5acecead167799e3cfbd3b2df295`),
+  `opencode-cli` 2.6.3 263 179 256 байт (`66fcf3d8…`), RPM 215 542 807 байт
+  (sha256 `c5ab83aef467179b4d343acd23b216eb0a7fdce0ebe4854949fa16bb8e7007a4`),
+  подписан test regular, `rpm-validator -p regular` OK.
+
+### Проверка на эмуляторе (Emulator x86_64)
+
+- Эмулятор в начале проверки оказался в `running=false, status=io-error`,
+  QMP-сокет не отвечал (`audb emulator stop`/sfdk завершался таймаутом);
+  процесс qemu остановлен, `audb emulator start --timeout 120` поднял чистый
+  эмулятор AuroraOS-5.2.0.180.
+- `audb --device emulator package uninstall` + `package install` нового RPM
+  (`installed: true, verified: true`), права выданы
+  `permission grant ru.lifeteo.opencode --all-requested --disable-prompt`
+  (`Internet`, `UserDirs`), запуск `app launch` → окно открылось.
+- Сценарий: `Settings › Сервер › + Добавить сервер › Добавить сервер ›
+  Использовать пароль` → тап по полю «Пароль»: Maliit остаётся показанной,
+  рамка фокуса на поле; `audb --device emulator text "secret123"` → поле
+  показывает 9 bullets; тап Backspace на клавиатуре → 8 bullets.
+  `app stop` остановил приложение; пакет оставлен установленным, эмулятор
+  оставлен запущенным.
+
+### Проверка на TrustPhone T1 (Device, Aurora 5.2.2.140, aarch64)
+
+- `audb --device phone package uninstall` + `package install` aarch64 RPM
+  (`installed: true, verified: true`), права `Internet;UserDirs` выданы.
+- `app launch` (pid 27700) → после заставки открылось окно; локальный сервер
+  в настройках `TrustPhoneT1` (`http://127.0.0.1:49374`) — зелёный/healthy.
+- Тот же сценарий `Settings › Сервер › + Добавить сервер › Добавить сервер ›
+  Использовать пароль` → тап по полю «Пароль» (физические 360,880): Maliit
+  остаётся видимой и фокус на поле; `audb --device phone text "secret123"`
+  (`backend: maliit`, 9 code points) → 9 bullets; тап Backspace → 8 bullets.
+  `app stop` остановил приложение; пакет оставлен установленным, приложение
+  остановлено, права/данные сохранены.
+
+### Независимое ревью
+
+- Первое ревью (read-only субагент): 2 major — тест маршрутизации
+  secure-коммита не был `#[cfg(target_os = "linux")]` (упал бы на
+  macOS/Windows) и инвариант «не публиковать cursor area для secure
+  password» не был обеспечен (`step_input` мог отдать `Some(area)` при
+  `secure_password=true`, а Maliit получал stale `ime_cursor_area`
+  предыдущего поля); 2 minor — неполное покрытие ветвей (`ime_ops`,
+  normal→secure→normal, `clear()` при Password, пустой commit, обычное поле
+  на Aurora) и `on_aurora` не short-circuit'ился в
+  `intercept_secure_commit`. Все исправлены: тест под
+  `#[cfg(target_os = "linux")]`, подавление cursor area в `step_input`,
+  фильтрация cursor у `MaliitTarget`/`state_information`, добавлены тесты и
+  short-circuit.
+- Повторное ревью: major/большинство minor закрыты; осталось одно minor —
+  `clear()` проверялся уже после возврата к `Normal`. Исправлено: `clear()`
+  с активным `Password` и последующее переподключение проверяются сразу
+  после secure-шага; повторный прогон `input::host_events::ime` — 28 passed.
+
+### Осталось / ограничения
+
+- MVK-T2101 (Aurora 5.1.6.110, armv7hl) не проверялся; на нём нет Vulkan и
+  другой рендер, проверка F9 на 5.2 не переносится автоматически.
+- Cursor rectangle для secure-поля не публикуется (Maliit показывается без
+  привязки к курсору); на эмуляторе/T1 поле «Пароль» остаётся видимым и
+  ввод работает, но удобство/перекрытие поля клавиатурой на 5.1.6/armv7hl
+  отдельно не проверялись.
+- После проверки удалены временные target-каталоги
+  `/tmp/aurora-target-desktop-f9*`, `/tmp/.../rune-f9-target`,
+  артефакты `packaging/aurora/{.aurora-build,.rpmbuild,.rpmtmp,bin}` и
+  скриншоты `/tmp/f9*.png`; на эмуляторе и T1 приложения остановлены,
+  пакеты оставлены установленными (T1 — с выданными правами). Ключи/
+  сертификаты не печатались.

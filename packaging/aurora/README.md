@@ -6,7 +6,7 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `77f537d6adc4a176a14504d5fb4456b984e0cfde`) с `Permissions=Internet;UserDirs`,
+  `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2`) с `Permissions=Internet;UserDirs`,
   встроенным `opencode-cli` 2.6.3 (локальный сервер), XDG-путями в
   whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
   `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
@@ -68,7 +68,7 @@ packaging/aurora/
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `77f537d6adc4a176a14504d5fb4456b984e0cfde` (локальный клон не обязателен; нужен
+  закреплённая ревизия `b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` и `aarch64` 19 прямых git-зависимостей Rune (включая
     `rune-kit-core` и `rune-theme-opencode`) перенаправляются на форк через
@@ -143,7 +143,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = 77f537d6adc4a176a14504d5fb4456b984e0cfde` для 19 прямых git-зависимостей Rune (включая
+       `rev = b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` для 19 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -199,7 +199,7 @@ cd packaging/aurora
 | `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` (x86_64), `opencode/aurora/target-cross-aarch64` (aarch64) | target-каталог `opencode-desktop`; относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64 |
-| `AURORA_RUNE_FORK_REV` | `77f537d6…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_REV` | `b23ef826…` | закреплённая ревизия ветки `aurora` форка Rune |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64/aarch64) |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
 | `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64 `cross` (монтируется в контейнер) |
@@ -366,6 +366,33 @@ appraisal, staged-копия не создаётся). `OpenURI` каталог�
   `-Wl,--export-dynamic` в `build.sh`, `build.rs` в MVP).
 
 ## Статус проверок
+
+### 2026-12-20 (продолжение 8) — F9 secure-IME: поле пароля на эмуляторе и T1
+
+Уровни: **Compiled + Tested (host)**, **Emulator** (AuroraOS-5.2.0.180,
+x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140, aarch64). Коммит
+форка `b23ef826` запушен в `origin/aurora`, пин поднят на
+`b23ef826c80ad33bf7a29b7e3de8ce95368c19f2` в `aurora/Cargo.toml`,
+`aurora/Cargo.lock`, `packaging/aurora/build.sh`.
+
+- x86_64 RPM: бинарник 232 048 480 байт (sha256 `2bb665ce…`),
+  `opencode-cli` 269 670 576 байт (`ad17f724…`), RPM 221 236 484 байт
+  (sha256 `cb480edc…`), test regular, `rpm-validator -p regular` OK;
+  установлен на эмулятор (`installed: true, verified: true`), права
+  `Internet;UserDirs`.
+- aarch64 RPM: бинарник 210 311 312 байт (sha256 `a3f3373b…`),
+  `opencode-cli` 263 179 256 байт (`66fcf3d8…`), RPM 215 542 807 байт
+  (sha256 `c5ab83ae…`), test regular, `rpm-validator -p regular` OK;
+  установлен на T1 (`installed: true, verified: true`), права
+  `Internet;UserDirs`.
+- Сценарий на эмуляторе и T1: `Settings › Сервер › + Добавить сервер ›
+  Добавить сервер › Использовать пароль` → тап по полю «Пароль»: Maliit
+  остаётся показанной/фокус на поле; `audb text "secret123"` → 9 bullets;
+  Backspace → 8 bullets. Приложения остановлены, пакеты оставлены
+  установленными; MVK-T2101/5.1.6/armv7hl не проверялся; cursor rectangle
+  для secure-поля не публикуется (клавиатура без привязки к курсору).
+  Подробности — `AURORA_HISTORY.md` (продолжение 8), `docs/aurora-desktop.md`
+  §5i.
 
 ### 2026-12-20 (продолжение 6) — повторный запуск после закрытия (Device T1)
 
