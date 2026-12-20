@@ -44,7 +44,7 @@ fn aurora_os_release(content: &str) -> bool {
     content.lines().any(|line| {
         let Some((key, value)) = line.split_once('=') else { return false };
         key.trim() == "ID"
-            && value.trim().trim_matches(|c| c == '"' || c == '\'').eq("auroraos")
+            && value.trim().trim_matches(['"', '\'']).eq("auroraos")
     })
 }
 

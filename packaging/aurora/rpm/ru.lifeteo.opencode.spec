@@ -1,12 +1,12 @@
-# Пакет Rune-приложения OpenCode для ОС Аврора (эмулятор x86_64 и
-# устройства armv7hl под Aurora 5.1/5.2).
+# Пакет Rune-приложения OpenCode для ОС Аврора (эмулятор x86_64,
+# устройства aarch64 под Aurora 5.2 и armv7hl под Aurora 5.1/5.2).
 #
-# Бинарник собирается заранее (x86_64 — opencode-desktop из packages/desktop
-# с локальным форком Rune; armv7hl — MVP-крейт opencode/aurora) и копируется
-# build.sh в bin/<arch>/ru.lifeteo.opencode. Для x86_64 в пакет также входит
-# встроенный opencode-cli (bin/x86_64/opencode-cli): валидатор разрешает
-# дополнительные исполняемые файлы только в /usr/libexec/<пакет>/.
-# Каталог /usr/bin пакет не содержит: валидатор
+# Бинарник собирается заранее (x86_64/aarch64 — opencode-desktop из
+# packages/desktop с форком Rune; armv7hl — MVP-крейт opencode/aurora) и
+# копируется build.sh в bin/<arch>/ru.lifeteo.opencode. Для x86_64 и aarch64
+# в пакет также входит встроенный opencode-cli (bin/<arch>/opencode-cli):
+# валидатор разрешает дополнительные исполняемые файлы только в
+# /usr/libexec/<пакет>/. Каталог /usr/bin пакет не содержит: валидатор
 # запрещает прямое владение им, в %files указан только сам файл.
 #
 # /manifest.json в пакет не кладётся: для 5.2.0.180 он не обязателен, а
@@ -25,13 +25,15 @@ AutoReqProv:    no
 
 %description
 OpenCode на фреймворке Rune для ОС Аврора на CPU-рендере (wl_shell +
-CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 — приложение
-opencode-desktop, на armv7hl-устройствах Aurora 5.1/5.2 — MVP-сборка Rune.
+CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 и
+aarch64-устройствах Aurora 5.2 — приложение opencode-desktop со встроенным
+opencode-cli, на armv7hl — MVP-сборка Rune.
 
 %description -l ru
 OpenCode на фреймворке Rune для ОС Аврора на CPU-рендере (wl_shell +
-CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 — приложение
-opencode-desktop, на armv7hl-устройствах Aurora 5.1/5.2 — MVP-сборка Rune.
+CpuFirst::Only): на x86_64-эмуляторе AuroraOS-5.2.0.180 и
+aarch64-устройствах Aurora 5.2 — приложение opencode-desktop со встроенным
+opencode-cli, на armv7hl — MVP-сборка Rune.
 
 %prep
 %build
@@ -40,7 +42,7 @@ opencode-desktop, на armv7hl-устройствах Aurora 5.1/5.2 — MVP-с�
 rm -rf %{buildroot}
 install -d %{buildroot}%{_bindir}
 install -m 0755 %{aurora_root}/bin/%{_target_cpu}/%{name} %{buildroot}%{_bindir}/%{name}
-%if "%{_target_cpu}" == "x86_64"
+%ifarch x86_64 aarch64
 install -d %{buildroot}%{_libexecdir}/%{name}
 install -m 0755 %{aurora_root}/bin/%{_target_cpu}/opencode-cli %{buildroot}%{_libexecdir}/%{name}/opencode-cli
 install -d %{buildroot}%{_datadir}/%{name}
@@ -58,11 +60,11 @@ done
 %files
 %defattr(-,root,root,-)
 %{_bindir}/%{name}
-%if "%{_target_cpu}" == "x86_64"
+%ifarch x86_64 aarch64
 %{_libexecdir}/%{name}/opencode-cli
 %endif
 %defattr(644,root,root,-)
-%if "%{_target_cpu}" == "x86_64"
+%ifarch x86_64 aarch64
 %{_datadir}/%{name}/opencode-cli.version
 %endif
 %{_datadir}/applications/%{name}.desktop

@@ -1333,3 +1333,380 @@ release-сборке `opencode-desktop` x86_64 на эмуляторе и про
 - После проверки: пакет снят (`package uninstall`), тестовые файлы/данные на
   эмуляторе и временные файлы/скриншоты/ассеты на хосте удалены, эмулятор
   остановлен.
+
+## 2026-12-20 (продолжение 3) — TrustPhone T1 (Aurora 5.2.2.140, aarch64): aarch64-сборка и Device-проверки
+
+**Уровень проверки: Compiled + Host-run** (сборка/RPM/подпись/валидатор
+aarch64) и **Device** (TrustPhone T1, Aurora 5.2.2.140, aarch64, 64-битный
+userspace). Эмулятор в этой части не перепроверялся; устройство MVK-T2101
+(5.1.6/armv7hl) не проверялось.
+
+### Стенд
+
+- TrustPhone T1 по USB: RNDIS-интерфейс хоста, устройство доступно по SSH
+  (порт 22, `defaultuser`, ключ устройства; ICMP/SSH проверены); `audb` видит
+  `phone` (physical,
+  agent 0.4.2). `audb` доступны tap/swipe/key/text/screenshot/permission/
+  app/package; root SSH и `audb logs`/`sandbox`/`perf` недоступны (нет
+  `systemd-journal`/`sudo`), `audb clipboard` — `UNSUPPORTED`. Логи/reveal
+  снимались через `Export logs` (ZIP) и прямой запуск из SSH со stderr;
+  `audb-agent` ранее не работал на MVK, здесь работает.
+- Устройство: Aurora `5.2.2.140 (Khabarovsk)`, ядро 4.14.186 `aarch64`,
+  userspace 64-бит (`LONG_BIT=64`), glibc 2.38, 8 ядер MT6771V/CT, RAM 3,9 ГБ
+  (~1,35 ГБ доступно), экран 720×1600. `theme_pixel_ratio=1.25`, `cutout_area`
+  `height=80 width=63 x=31`; присутствуют `libvulkan.so.1.2.183`, `libEGL`,
+  `libGLESv2` (в отличие от 5.1), при этом `/home` смонтирован `noexec`,
+  а в `/proc/cmdline` — `ima_appraise=enforce`.
+
+### Сборка aarch64 (Compiled + Host-run)
+
+- `packaging/aurora/build.sh` получил ветку `aarch64` (реальный
+  `opencode-desktop` через `cross`, `release-quick`): добавлены
+  `Cross.toml`/`Dockerfile.aarch64` (Ubuntu 22.04 + GCC 12 aarch64, glibc
+  2.35, образ `opencode-aurora-aarch64`), `AURORA_GHOSTTY_CACHE_DIR`
+  (`~/.cache/seer/ghostty-vt`, монтируется в cross, т.к. HOME в контейнере
+  `/`), `AURORA_BUILD_DIR` (config-патч и копия `Cargo.lock` вне workspace
+  packages/desktop монтируются в cross), `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc-12`
+  (обход `link-order-linux.sh`, который в контейнере брал x86 `cc`),
+  `rustup target add aarch64-unknown-linux-gnu --toolchain 1.99.1`.
+  `opencode-cli` для aarch64 качается `fetch-cli.mjs --target linux-arm64`
+  (2.6.3, 263 179 256 байт) в кэш `opencode-cli-aarch64`; spec включает CLI
+  и версию для `x86_64` и `aarch64` (`%ifarch x86_64 aarch64`); для aarch64
+  десктоп стрипается `aarch64-linux-gnu-strip` из кросс-образа (хостовый
+  `strip` binutils 2.41 не понимает AArch64), `opencode-cli` не стрипается (Bun payload),
+  `rpmbuild` получает `__strip /bin/true`.
+- Сборка `./build.sh aarch64` с
+  `AURORA_DESKTOP_TARGET_DIR=/tmp/.../target-aarch64`,
+  `AURORA_CLI_DIR=/tmp/.../opencode-cli-arm64`: холодная сборка `cross` —
+  4 мин 53 с (16 CPU, `-j12`); после правки `cli.rs` (см. ниже) — инкрементальная
+  пересборка/упаковка. Хостовые проверки после правок: `bash -n
+  packaging/aurora/build.sh`, `cargo check -p opencode-desktop --profile
+  release-quick --locked` с апстрим-пином — OK (20,0 с, только существующие
+  предупреждения), `scripts/guardrails.sh` — 14/14 passed.
+- Артефакты: `bin/aarch64/ru.lifeteo.opencode` 210 151 568 байт (sha256
+  `65088bc67ce87e5e5544bb98b68b0f6fde3ef527af382b9746839a9a4f941a1c`),
+  ELF64 PIE AArch64, интерпретатор `/lib/ld-linux-aarch64.so.1`,
+  `NEEDED` — `libgcc_s.so.1`, `libm.so.6`, `libc.so.6`, `main`
+  экспортирован; `bin/aarch64/opencode-cli` 263 179 256 байт (sha256
+  `66fcf3d8a575e3c49bffe409dfc6b4df77b258897ab3a1083680da54e316bc95`),
+  `GLIBC max 2.17`; RPM
+  `.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-0.1.0-1.aarch64.rpm`
+  215 503 997 байт (sha256
+  `c757115547620547cf40b8eacdb6ac9f39ea45218d0d8b28539902e4c54687b9`),
+  подписан тестовым regular (Key ID `1d8521d0…`), `rpm-validator -p regular`
+  — OK (warning пустой rpath). Несмотря на `[revoke-on-bind] 1d8521d0…` в
+  `/etc/keys/packages/revocation.conf` TrustPhone, APM 5.2.2 принял этот RPM:
+  `installed: true, verified: true`.
+
+### Правка `cli.rs` под noexec/IMA устройства
+
+- На TrustPhone `/home` и whitelisted-каталоги песочницы (`~/.local/share/...`,
+  `~/.config/...`, `~/.cache/...`, `~/Documents`, `~/Downloads`, ...) смонтированы
+  `noexec`, а IMA appraisal (`ima_appraise=enforce`) запрещает запуск
+  неподписанных копий (`cp /bin/true /tmp/t; /tmp/t` → Permission denied);
+  установленные APM файлы имеют `security.ima`/`security.appid`, `/opt/app/...`
+  в песочнице — bind-mount без `noexec`.
+- В `opencode/packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli.rs`
+  (`resolve_uncached`) добавлено: на Linux+Авроре не стейджить bundled CLI в
+  app data (`$HOME/.../rune-opencode/cli/...` — noexec/IMA), а запускать
+  подписанный bundled-бинарник напрямую (`/opt/app/ru.lifeteo.opencode/<ver>/libexec/opencode-cli`);
+  обычный Linux/Windows/macOS не меняются. На устройстве подтверждено:
+  процесс `opencode-cli serve --service` запускается из
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/libexec/opencode-cli`, staged-копии
+  в `~/.local/share/ru.lifeteo/opencode` нет, сервер healthy (см. ниже).
+  Отличие зафиксировано в `AURORA_FORK.md`; на эмуляторе новая ветка
+  (прямой запуск bundled CLI) не перепроверялась. Ограничение: старые
+  staged-копии CLI (созданные прежней версией до обновления) на Авроре
+  автоматически не подчищаются (`staged_binary=None`).
+
+### Устройство (Device)
+
+- **Установка/права:** `audb --device phone package install …aarch64.rpm` →
+  `installed: true, verified: true`; APM-раскладка
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/{bin,libexec,data}`, symlink
+  `/usr/bin/ru.lifeteo.opencode` и `/usr/libexec/ru.lifeteo.opencode/opencode-cli`,
+  `/usr/share/ru.lifeteo.opencode/opencode-cli.version`; sha256 установленных
+  бинарника и CLI совпали со сборкой. До выдачи прав
+  `permission list` — `declared=["Internet","UserDirs"]`, `granted=[]`,
+  `showPrompt=true`; первый `app launch` показал диалог «OpenCode требует
+  следующие разрешения: Интернет, Папки пользователя, Уведомления» (скриншот),
+  `app launch` завершился таймаутом, после тапа «Разрешить» —
+  `granted=["Internet","UserDirs"]`, `showPrompt=false`, приложение
+  запустилось. В sandbox mountinfo подтверждены XDG-каталоги
+  `~/.local/share/ru.lifeteo/opencode`, `~/.config/...`, `~/.cache/...` и
+  `~/Documents/Downloads/Music/Pictures/Public/Videos` (rw, noexec),
+  отсутствие произвольных подкаталогов `~`/Desktop/Templates; `/opt/app/...`
+  доступен (rw, nosuid, nodev, без noexec).
+- **F4 (окно/ввод/меню/второе окно):** окно через RuntimeManager и с иконки
+  (поиск приложений → OpenCode) занимает весь экран 720×1600, UI 2×
+  (layout 360×800 pt), системного статусбара-оверлея нет; в `system.json`
+  `displays=[{720,1600,scale:1.0}]`, `windowScale=2.0`, `windowCount=1`.
+  Прямой запуск с `WAYLAND_DEBUG=client`: `wl_output` mode 720×1600 scale 1;
+  `wl_shell_surface.set_title/set_class/set_toplevel`; `qt_extended_surface`
+  `set_content_orientation_mask(1)`, `update_generic_property("STATUSBAR_VISIBLE", array[6])`;
+  `wl_shm_pool.create_buffer(…, 720, 1600, 2880, …)`; `xdg_wm_base` в
+  реестре отсутствует. Тап/меню работают: in-window меню (OpenCode/Файл/
+  Правка/Вид/Переход/Окно/Справка, подменю «Новое окно», «Экспортировать
+  журналы…» и др.); `Файл → Новое окно` открывает второе полноэкранное окно
+  в том же процессе (потоки 29→48, `RssShmem` 8 952→17 512 кБ, `memfd:rune-frame`
+  1→2, у второго окна рабочая область `defaultuser`); закрытие окна
+  возвращает системный экран задач с двумя карточками. Наблюдение: после
+  закрытия/тапа по карточке один раз получен чёрный экран до `app stop/launch`
+  (окно/процесс оставались живы); повторно не воспроизводилось. При
+  системном оверлее IntentResolver (см. OpenURI) поверх приложения появлялся
+  системный статусбар, после закрытия оверлея снова скрывался.
+- **F5 (Maliit IME):** при фокусе поля создаётся поток `rune-maliit-ime`;
+  клавиатура Maliit (RU) показывается при фокусе композера и скрывается при
+  уходе фокуса/открытии меню; `audb text "abc123"` (commitString) визуально
+  вставляет текст, тап по Backspace на экранной клавиатуре удаляет символ
+  (`abc12`); после `app stop/launch` без фокуса клавиатура не показана,
+  повторный тап по полю снова её открывает. Preedit/замена диапазонов и
+  отдельные `imInitiatedHide`/`activationLostEvent` на устройстве отдельно
+  не воспроизводились (наблюдалось только скрытие по уходу фокуса).
+- **Clipboard:** `Выбрать всё → Копировать → Удалить → Вставить` в композере
+  восстанавливает `abc12`; клавиша буфера Maliit показывает `abc12`
+  (системный буфер). После создания заметки в `ru.omp.notes` вставка с
+  клавиши буфера Maliit дала `abc12` в заметке (запись из OpenCode и вставка
+  в другое приложение работают; обратное направление — из другого приложения
+  в OpenCode — на устройстве не проверялось; `audb clipboard` не
+  поддерживается). Тестовая заметка удалена.
+- **Локальный сервер/XDG:** `opencode-cli serve --service` запущен из
+  `/opt/app/.../libexec/opencode-cli`; `service.json` в
+  `~/.local/share/ru.lifeteo/opencode/state/opencode/`, порт 49374; с Basic
+  auth из `service.json` `/api/info` — 200, `/api/plugin?location[directory]=/home/defaultuser`
+  — 200 (13 869 байт), `/api/project` — 200 и содержит
+  `/home/defaultuser/Documents/Проект по умолчанию` и `/home/defaultuser`
+  (id проектов сохранились после `app stop`/повторного запуска); `servers.json`
+  в `Export logs` — `healthy`, `version 2.6.3`. Каталог
+  `~/Documents/Проект по умолчанию` создан и пережил перезапуск; staged-копий
+  CLI в app data нет.
+- **Export logs/OpenURI:** `Справка → Экспортировать журналы…` создал
+  `~/Downloads/opencode-debug-20261220T101403.zip` (11 879 байт; 11 файлов:
+  `perf.json`, `perf/rune-perf-v1.json`, `system.json`, `settings.json`,
+  `plugins.json`, `servers.json`, `browser.json`, `crash.json`,
+  `updater.json`, `server-1/opencode.log`, `manifest.json`). Reveal через
+  `OpenURI` дошёл до `ru.auroraos.intentresolver` (pid 2865), но файловый
+  менеджер показал «Невозможно открыть файл: Файл типа 'inode/directory' не
+  поддерживается» (в отличие от эмулятора 5.2.0.180, где intentresolver
+  отсутствует; на T1 установлены `ru.omp.filemanager-0.3.30.2` и
+  `ru.auroraos.intentresolver-1.1.5`, но открытие каталога через `OpenURI`
+  не сработало). Случайный тап по пункту справки с URL открыл/вывел вперёд
+  `ru.omp.browserpwa` (оранжевый splash), т.е. OpenURL-интент для браузера
+  дошёл до приложения; содержимое страницы не проверялось.
+- **CPU-only/память/рендер (5.2.2):** несмотря на наличие `libvulkan`/EGL/GLES,
+  в картах desktop (и прямого, и sandbox-запуска) только
+  `/usr/lib/libwayland-client.so.0.23.1` и `/usr/lib/libxkbcommon.so.0.0.0`;
+  `libvulkan`/`libEGL`/`libGLES` отсутствуют; `system.json`:
+  `renderer.gpuReady=false`, `adapter=null`, `cpuFirstNeedsGpu=null`,
+  `runtimeFlags.flags={}` (без `RUNE_CPU_FIRST` — сработал Aurora-детект F3),
+  `textRenderer=default`; в stderr прямого запуска
+  `text rendering: default draws as WindfoilChromium: …` (CPU-only фоллбэк),
+  нет `rune: no GPU`/`needs the GPU`/`panic`; в trace (`--fixture … --scene
+  session --no-local-server --launch-trace`) `notes={}`, `frame.first.cpu`/
+  `frame.first.presented` ≈340 мс. `memfd:rune-frame` — 13 500 кБ
+  (720×1600×4×3), `Rss 9 000 кБ`, `Pss 4 500 кБ` (заняты 2 из 3 слотов); с
+  вторым окном — 2 memfd. Desktop `VmRSS` 142–155 МБ, `RssAnon` 18–21 МБ,
+  `Pss` ≈145 МБ (`smaps_rollup` 144 982 кБ), `RssShmem` ≈8–9 МБ, 25–29
+  потоков; `opencode-cli` `VmRSS` 278–480 МБ, `RssAnon` 185–385 МБ, 12–21
+  поток; суммарно ~0,4–0,6 ГБ при доступных ~1,35 ГБ. Простой 10 с:
+  desktop 3 тика (~0,3 % CPU), CLI 50 тиков (~5 % CPU на телефоне; на
+  эмуляторе было ~0,1 %/0,6 % — отличается, зафиксировано).
+- **Ограничения:** устройство MVK-T2101 (5.1.6/armv7hl) не проверялось;
+  на 5.1 нет Vulkan, рендер/условия отличаются, результаты T1 на 5.1 не
+  переносятся; `OpenURI` каталога на 5.2.2 завершается ошибкой IntentResolver;
+  `audb logs`/root SSH и `journalctl` недоступны (логи — `Export logs` и
+  прямой stderr), поэтому `WAYLAND_DEBUG`/`maps` снимались прямым запуском
+  вне sandbox; `rune-maliit-ime` поток/IME проверены в sandbox; эмулятор
+  после правки `cli.rs` не перепроверялся; Windows-тест, внешний сервер и
+  `Effect`/office-engine на устройстве не проверялись.
+- **Очистка:** `app stop` (OpenCode, Notes), `package uninstall
+  ru.lifeteo.opencode` → `uninstalled: true`; удалены данные приложения
+  (`~/.local/{share,config,cache}/ru.lifeteo/opencode`), тестовый проект
+  `~/Documents/Проект по умолчанию`, `~/Downloads/opencode-debug-*.zip`,
+  временные файлы `/tmp/fixture.json`, `/tmp/direct*.{err,out}`,
+  `/tmp/trace.json`, `/tmp/opencode-direct.pid`; временные скриншоты/архив/
+  probe на хосте удалены; APM-пакет и `/opt/app/ru.lifeteo.opencode` отсутствуют.
+  Артефакты сборки лежат в `packaging/aurora/bin/aarch64` и
+  `.rpmbuild/RPMS/aarch64` (в `.gitignore`; на момент продолжения 3 — в
+  продолжении 4 пересборка x86_64 очистила `.rpmbuild`, сейчас там только
+  `RPMS/x86_64`, `bin/aarch64/*` сохранены).
+
+## 2026-12-20 — продолжение 4: эмулятор после `cli.rs` и внешний сервер
+
+**Уровень проверки:** Compiled + Host-run (пересборка x86_64 RPM),
+**Emulator** (AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1,
+Aurora 5.2.2.140, aarch64). MVK-T2101 (5.1.6/armv7hl) не проверялся. Код
+порта/форка не менялся.
+
+### Сборка и установка
+
+- `packaging/aurora/build.sh x86_64` с
+  `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-x64`,
+  `AURORA_CLI_DIR=…/.aurora-build/opencode-cli`, `AURORA_BUILD_JOBS=12`:
+  бинарник 232 008 544 байт (sha256
+  `06adf97bbfc74bc048a19ad37ed697e5a6eeb65dc70604f3e7ec526db8d03b6d`),
+  RPM `.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-0.1.0-1.x86_64.rpm`
+  221 226 106 байт (sha256
+  `e1130b08479781b6cb810c3567087246475f0ca426f1deeab549efd38931ca95`),
+  test regular, `rpm-validator -p regular` OK (warning пустой rpath).
+- Эмулятор: `audb --device emulator package install` (`installed/verified`),
+  права `Internet;UserDirs`; `opencode-cli serve --service` из
+  `/opt/app/ru.lifeteo.opencode/0.1.0-1/libexec/opencode-cli`, staged-копии
+  CLI в app data нет, локальный `/api/info` — 200. Правка `cli.rs` на
+  эмуляторе подтверждена.
+- T1: тот же aarch64 RPM из §5h (`65088bc6…`) переустановлен (до пересборки
+  x86_64; после неё `.rpmbuild` очищен `build.sh`, в дереве остались
+  `bin/aarch64/*`, а в `.rpmbuild/RPMS` только x86_64; RPM пересобирается
+  `./build.sh aarch64`); по просьбе оператора пакет оставлен установленным и
+  приложение запущенным (локальный сервер healthy, проект «Проект по
+  умолчанию»).
+
+### Внешний сервер — стенд
+
+- Хостовый сервер `opencode-cli 2.6.3` (`serve --hostname 0.0.0.0 --port
+  4096`, `OPENCODE_SERVER_PASSWORD`, пустые `HOME`/cwd в `/tmp`): с T1 по
+  RNDIS `http://192.168.2.6:4096/api/info` — 200. На хосте локальные HTTP-
+  запросы к серверу зависали из-за стороннего `drweb-firewall`
+  (nftables `tproxy`/`queue`), к порту opencode отношения не имеет.
+- Эмулятор: отдельный сервер `opencode-cli serve --hostname 0.0.0.0 --port
+  4098` внутри гостя; desktop из песочницы подключался к
+  `http://10.0.2.15:4098` (non-loopback IP eth0).
+- Pairing-код — `POST /api/pair` с Basic `opencode:<пароль>`; ссылка —
+  `http://<адрес>:<порт>/auth/connect/<code>`.
+
+### T1 (Device)
+
+- Pairing-ссылка: «Добавить сервер» (метод «Ссылка сопряжения»), ввод через
+  Maliit, «Добавить сервер» → зелёная карточка `192.168.2.6:4096`, заголовок
+  «Серверы»; повторный `GET /auth/connect/<code>` с T1 — 401.
+- «…» → «Редактировать»: URL/пароль (маска токена) предзаполнены; имя
+  изменено на `HostTest`, Enter/«Сохранить» — карточка переименована.
+- Health: остановка хостового сервера → через ≤12 с красная точка; запуск
+  снова → зелёная.
+- Мультисервер: «Другие проекты» показали проекты внешнего сервера с
+  бейджем-глобусом `HostTest` (`oc-host-work`, `opencode`) рядом с
+  локальным `defaultuser`; выбор `oc-host-work` переключил композер на
+  проект внешнего сервера.
+- Удаление: «…» → «Удалить…» → «Удалить HostTest?» → «Удалить»: тост
+  «Сервер удалён», вкладки закрыты; проект `/tmp/oc-host-work` стал
+  недоступен локально («Папка проекта не найдена» — ожидаемо). После
+  перезапуска и выбора «Проект по умолчанию» локальный сервер healthy.
+- Пароль: фокус на `SecretInput` скрывает Maliit, `audb text` даёт
+  `Focus a text field and open the keyboard`.
+
+### Эмулятор (Emulator x86_64)
+
+- Pairing-ссылка на `http://10.0.2.15:4098/auth/connect/<code>` → зелёная
+  карточка `10.0.2.15:4098`. Повторная ссылка: «Срок действия ссылки
+  сопряжения истёк или она уже использована. Выполните opencode pair,
+  чтобы получить новую.».
+- «Использовать пароль»: неверный пароль → `Authentication failed. Check the
+  password or paste a new pairing link.` (английский fallback, ключа
+  `rune.dialog.server.unauthorized` в `rune/ru.json` нет); невалидный URL →
+  «Введите действительный адрес сервера HTTP или HTTPS.»; корректный пароль
+  (введён через временный `uinput`-хелпер под root SSH эмулятора, т.к.
+  Maliit для `SecretInput` отключён) → сервер сохранён/обновлён, health
+  зелёный.
+- Отключение локального сервера: «…» → «Отключить локальный сервер» —
+  sidecar остановлен, создан маркер `rune-opencode/no-local-server`,
+  карточка disabled + «Включить локальный сервер»; включение перезапустило
+  sidecar, маркер удалён, health зелёный.
+- SSH-плагин: «+» → «Добавить SSH-сервер» → `defaultuser@127.0.0.1` →
+  «OpenSSH не найден. Установите клиент OpenSSH и убедитесь, что ssh
+  доступен в PATH.» с деталями `ssh: Permission denied (os error 13)`,
+  хотя `/usr/bin/ssh` (OpenSSH 9.9p2) есть и на эмуляторе, и на T1;
+  Askpass/`ControlMaster`/`-L` не проверялись.
+
+### Блокер: secure-поле и Maliit
+
+В `crates/rune-host/src/input/host_events/ime.rs:268`
+(`ImeState::step_input`) `want_enabled = input.area.is_some() &&
+!input.secure_focus && input.focused` (`ime_sync_step_inner` там же, ~396,
+передаёт `secure_focus: rt.has_secure_focus()`); при фокусе secure-поля
+`set_ime_allowed(false)`, Maliit-мост
+(`crates/rune-window/src/unix/wayland/state.rs:414,464`:
+`st.has_focus() && st.ime_allowed`) скрывает клавиатуру и не получает цель. На Авроре без аппаратной
+клавиатуры пароль в «Добавить сервер»/«Редактировать сервер» с экрана не
+ввести; ввод через `uinput` проходит и сохранение/health работает. Нужна
+правка форка Rune (на Авроре разрешать Maliit для secure single-line полей
+без публикации окружающего текста/preedit), бамп пина и пересборка RPM.
+
+### Замечания UI/ограничения
+
+- Диалог «Добавить сервер» (480 pt) на 360-pt экране обрезает правый край
+  строки переключателя метода; в режиме пароля с открытой Maliit клавиатурой
+  футер скрыт под клавиатурой (виден после ухода фокуса).
+- Список серверов Rune хранит в SQLite
+  `rune-opencode/opencode.sqlite` (`state`: `opencode.global.dat`, ключ
+  `server`), `servers.json` — только legacy-импорт; содержимое БД на T1 не
+  выгружалось (нет `sqlite3`).
+- Не проверялись: HTTPS/TLS через OS root store и самоподписанный
+  сертификат, pairing QR-плагин/OpenTunnel, DNS/имя хоста, создание сессии
+  на внешнем сервере, MVK-T2101/5.1.6/armv7hl.
+- Очистка: тестовые внешние серверы удалены на T1 и эмуляторе; хостовый
+  сервер и сервер внутри эмулятора остановлены; временные каталоги,
+  `uinput`-хелперы и скриншоты на хосте/эмуляторе удалены. На T1 оставлен
+  установленный aarch64 RPM с запущенным приложением; на эмуляторе —
+  установленный x86_64 RPM с локальным сервером. Артефакты: в
+  `packaging/aurora/bin/{x86_64,aarch64}` бинарники/CLI, в
+  `.rpmbuild/RPMS/x86_64` — x86_64 RPM (aarch64 RPM сохранён установленным
+  на T1; в `.rpmbuild` его нет после пересборки x86_64).
+
+## 2026-12-20 — продолжение 5: закрытие техдолгов ревью (host)
+
+**Уровень проверки:** Compiled + Tested (host). RPM, эмулятор и устройство
+не запускались; изменения лежат в рабочем дереве `opencode`/`rune-aurora`
+без коммита (коммит — по явной просьбе оператора).
+
+### Форк Rune (`rune-aurora/`, ветка `aurora`)
+
+- `crates/rune/src/window/cpu_first_tests.rs` уменьшен с 997 до 939 строк:
+  Aurora-тесты (`aurora_os_release_parser_detects_id_line_variants`,
+  `aurora_defaults_auto_to_only_unless_env_is_set_or_host_is_not_aurora`,
+  `resolve_effective_honors_env_overrides_regardless_of_host` и Aurora-часть
+  `missing_cpu_boot_warning_only_fires_for_explicit_non_off_requests`)
+  перенесены без изменения логики в новый
+  `crates/rune/src/window/cpu_first_aurora_tests.rs` (64 строки), модуль
+  зарегистрирован в `crates/rune/src/window/mod.rs` внутри
+  `pub mod cpu_first`.
+- `crates/rune-core/src/env.rs`: стилистическая заметка к `trim_matches`
+  закрыта (`trim_matches(['"', '\''])`); заодно `cfg_attr` у
+  `aurora_os_release` заменён с `target_arch = "wasm32"` на
+  `not(target_os = "linux")` — это исправило предсуществующий провал
+  `wasm_target_tests::core_production_cfgs_do_not_conflate_wasm32_with_browser`
+  (bare `wasm32` в production-cfg).
+
+### opencode (`opencode/`, ветка `avrora`)
+
+- `packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli.rs`: в
+  `spawn_clean_stages` логика очистки вынесена в `clean_stages_root(root,
+  current_name, ...)`; при `ConnectMode::Initial`, `resolved.bundled` без
+  `staged_binary` на Linux+Авроре фоновый поток `opencode-cli-clean` теперь
+  подчищает legacy-стадии `<data>/cli` (каталоги стадий и stale
+  `.stage-tmp-*`/`.lock`), сохраняя adopted-стадию через
+  `adopted_stage_keep`/`linux_adopted_stage`; `stage-cache.json` и файлы вне
+  `<data>/cli` не трогаются, каталоги проверяются через
+  `file_type().is_dir()` (symlink-safe). Обычный Linux/Windows/macOS/wasm
+  не затронуты по поведению очистки (кроме более безопасной обработки
+  symlink-каталогов, которые теперь не удаляются). `cli.rs` занимает 800/800 строк (жёсткий лимит guardrail) —
+  при следующей правке выносить модуль.
+- `packages/desktop/apps/desktop/src/workspace/system/dirs.rs`: тот же
+  `trim_matches(['"', '\''])`.
+
+### Проверки (host)
+
+- `rune-aurora`: `cargo test -p rune --lib window::cpu_first::` — 35 passed,
+  0 failed (включая 4 Aurora-теста в новом модуле); `cargo test -p rune-core
+  --lib` — 406 passed, 0 failed, 1 ignored; `bash scripts/file-size.sh` —
+  errors 0 (`cpu_first_tests.rs` 939, `cpu_first_aurora_tests.rs` 64);
+  `bash scripts/folder-shape.sh` — errors 0.
+- `opencode/packages/desktop`: `cargo check -p opencode-desktop` — OK
+  (2 ранее существовавших предупреждения); `scripts/guardrails.sh` —
+  ok (14/14 passed).
+
+### Открыто
+
+- Windows-only `crates/rune/src/window/win32/handover_tests.rs` по-прежнему
+  не компилировался/не запускался на Linux (нужен Windows-таргет/стенд).
+- Проверка очистки legacy-стадий CLI на эмуляторе/устройстве и сборка RPM
+  не выполнялись (уровень host).

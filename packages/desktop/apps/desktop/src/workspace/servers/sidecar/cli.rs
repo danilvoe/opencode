@@ -281,21 +281,23 @@ fn adopted_stage_keep(root: &Path, running_version: Option<&str>, pid: u32) -> O
 }
 
 /// Spawns background stage cleanup on initial launch when a bundled CLI was staged.
-pub(super) fn spawn_clean_stages(
-    mode: ConnectMode,
-    resolved: &ResolvedCli,
-    running_version: Option<&str>,
-    pid: u32,
-    adopted_existing: bool,
-) {
+/// На Авроре без `staged_binary` тот же поток подчищает legacy-стадии прежних версий в `<data>/cli` (без «текущей»).
+pub(super) fn spawn_clean_stages(mode: ConnectMode, resolved: &ResolvedCli, running_version: Option<&str>, pid: u32, adopted_existing: bool) {
     if mode != ConnectMode::Initial {
         return;
     }
-    let Some(staged) = resolved.staged_binary.clone() else { return };
     let running_version = running_version.map(str::to_owned);
+    if let Some(staged) = resolved.staged_binary.clone() {
+        let _ = std::thread::Builder::new()
+            .name("opencode-cli-clean".into())
+            .spawn(move || clean_stages(&staged, running_version.as_deref(), pid, adopted_existing));
+        return;
+    }
+    if !(resolved.bundled && cfg!(target_os = "linux") && crate::dirs::running_on_aurora()) { return; }
+    let Some(root) = crate::dirs::data().map(|data| data.join("cli")) else { return };
     let _ = std::thread::Builder::new()
         .name("opencode-cli-clean".into())
-        .spawn(move || clean_stages(&staged, running_version.as_deref(), pid, adopted_existing));
+        .spawn(move || clean_stages_root(&root, None, running_version.as_deref(), pid, adopted_existing));
 }
 
 /// cleanStages (packages/desktop/src/main/service/cli-stages.ts:6-31): removes old staged
@@ -304,22 +306,23 @@ pub(super) fn spawn_clean_stages(
 pub(super) fn clean_stages(staged_binary: &Path, running_version: Option<&str>, pid: u32, adopted_existing: bool) {
     let Some(current) = staged_binary.parent() else { return };
     let Some(root) = current.parent() else { return };
+    clean_stages_root(root, current.file_name().and_then(|n| n.to_str()), running_version, pid, adopted_existing);
+}
+
+fn clean_stages_root(root: &Path, current_name: Option<&str>, running_version: Option<&str>, pid: u32, adopted_existing: bool) {
     let extra_keep = if adopted_existing {
         let Some(keep) = adopted_stage_keep(root, running_version, pid) else { return };
         keep
     } else {
         AdoptedKeep::None
     };
-    let current_name = current.file_name().and_then(|n| n.to_str());
     let Ok(entries) = fs::read_dir(root) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name_str) = name.to_str() else { continue };
-        if current_name == Some(name_str) || extra_keep.matches(name_str) {
-            continue;
-        }
+        if current_name == Some(name_str) || extra_keep.matches(name_str) { continue; }
         let target = entry.path();
-        if target.is_dir() {
+        if entry.file_type().is_ok_and(|ft| ft.is_dir()) {
             let _ = fs::remove_dir_all(&target);
         } else {
             super::staging::remove_stale_entry(root, &target, name_str);
@@ -355,7 +358,11 @@ fn resolve_uncached(env: &BTreeMap<String, String>, isolated: bool) -> Result<Re
     // 2. Bundled opencode-cli shipped alongside this app (desktop-cli.ts:74-86).
     if let Some(bundled) = find_bundled_cli(isolated) {
         let version = bundled_version(&bundled)?;
-        let (binary, staged) = if packaged() || isolated {
+        // На устройствах Авроры $HOME смонтирован noexec и включён IMA
+        // appraisal: копия CLI в app data не исполняется (EACCES), поэтому
+        // запускаем подписанный bundled-бинарник из /opt/app напрямую.
+        let bundled_direct = cfg!(target_os = "linux") && crate::dirs::running_on_aurora();
+        let (binary, staged) = if !bundled_direct && (packaged() || isolated) {
             match stage_cli(&bundled, &version) {
                 Ok(dest) => (dest.clone(), Some(dest)),
                 #[cfg(target_os = "linux")]
