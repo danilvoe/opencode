@@ -32,7 +32,8 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
 (F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
 `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` — и
-safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`;
+safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, проверена
+на эмуляторе x86_64 и TrustPhone T1;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone

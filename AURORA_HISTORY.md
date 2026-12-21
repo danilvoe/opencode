@@ -2379,10 +2379,10 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   (`private_interfaces`, `unused_imports`/`dead_code`, linker-messages) —
   не ошибки и к изменению нумерации не относятся.
 
-## 2026-12-21 — safe area под вырез камеры (Compiled + Tested host, Emulator; Device T1 ожидает)
+## 2026-12-21 — safe area под вырез камеры (Compiled + Tested host, Emulator, Device T1)
 
-**Уровень проверки: Compiled + Tested host, Emulator x86_64.** TrustPhone T1
-в этой сессии не подключался; Device-проверка ожидает подключения устройства.
+**Уровень проверки: Compiled + Tested host, Emulator x86_64 и Device
+TrustPhone T1 (Aurora 5.2.2.140, aarch64).**
 
 ### Причина
 
@@ -2455,9 +2455,38 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   остановлено, пакет снят (`package uninstall`), данные/конфиг приложения и
   временные файлы эмулятора/хоста удалены.
 
+### TrustPhone T1 (Device)
+
+- T1 подключён (Aurora 5.2.2.140, aarch64, экран 720×1600, `cutout_area`
+  `height=80 width=63 x=31`). Старый `0.1.0-1` снят после tar-бэкапа данных
+  приложения, установлен `ru.lifeteo.opencode-2.6.3-1.aarch64.rpm`
+  (217 041 874 байт, sha256
+  `55e700dcb0796dc486fe8849b41cedffd41e54d1a067f80530b0fa079143eeb1`;
+  бинарник 212 566 832 байт, sha256
+  `56bc521835f4f841b81fab1bd24647a6b35a1684258049a7ccac753f5ef21b01`),
+  данные восстановлены, `permission grant ... --all-requested --disable-prompt`
+  выдал `Internet`/`UserDirs`; установленный бинарник совпал по sha256.
+- Автоматически из песочницы создан symlink
+  `~/.config/ru.lifeteo/opencode/dconf/user -> ~/.config/dconf/user`; при
+  прямом запуске (SSH, stderr):
+  `RUNE_AURORA_SAFE_AREA cutout_height=80 width=63 x=31 y=0 window_scale=1.0 safe_area=[80.00, 0.00, 0.00, 0.00] source=dconf`.
+- Запуск через `audb app launch` и скриншоты 720×1600: сверху полоса ~80 px
+  (40 pt), кнопка «≡» ниже выреза (y≈122 px, вне `x=31..94, y=0..80`);
+  `audb tap 68 122` открывает меню «OpenCode/Файл/Правка/Вид/Переход/Окно/
+  Справка» ниже выреза — кнопка и меню работают.
+- После проверки приложение и внешний `opencode-cli` остановлены, бэкап
+  удалён, данные на T1 восстановлены; пакет `2.6.3-1` оставлен установленным,
+  приложение не запущено.
+
+### Сборка aarch64
+
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-aarch64
+  AURORA_CLI_DIR=/tmp/opencode-cli-arm64 AURORA_GHOSTTY_CACHE_DIR=$HOME/.cache/seer/ghostty-vt
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64` — cross-сборка; RPM/бинарник
+  `ru.lifeteo.opencode-2.6.3-1.aarch64.rpm`/`bin/aarch64/ru.lifeteo.opencode`
+  (sha256 выше), test regular, `rpm-validator -p regular` OK (пустой rpath —
+  warning).
+
 ### Открыто
 
-- **Device T1:** нужно подключить TrustPhone T1; проверить дамп с реальным
-  `cutout_area` (`height=80`), внешний вид и тап по «≡»/меню на устройстве,
-  затем обновить отчёты.
-- MVK-T2101/5.1.6 и armv7hl не проверялись.
+- MVK-T2101/5.1.6/armv7hl не проверялись.

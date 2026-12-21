@@ -8,7 +8,7 @@ clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и A
 на TrustPhone T1 (Aurora 5.2.2.140, aarch64), §5i — внешний сервер и
 secure-IME F9, §5j — F6: реальный `opencode-desktop` для armv7hl, TLS/DNS/
 pairing и нецелевые платформы, §5m — safe area под вырез камеры на
-эмуляторе). Уровни: **Emulator** (эмулятор
+эмуляторе и TrustPhone T1). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
 aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
 собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
@@ -1568,13 +1568,12 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
 - RPM/эмулятор/устройство не пересобирались и не проверялись (уровень
   Compiled + Tested host).
 
-## 5m. 2026-12-21: safe area под вырез камеры (Compiled + Tested host, Emulator; Device T1 ожидает)
+## 5m. 2026-12-21: safe area под вырез камеры (Compiled + Tested host, Emulator, Device T1)
 
 Уровень: **Compiled + Tested host** (4 unit-теста `aurora_safe_area`,
 `cargo check -p rune-host --all-features`, clippy/`file-size` errors 0,
-два раунда независимого ревью) и **Emulator** (AuroraOS-5.2.0.180, x86_64).
-**Device** TrustPhone T1 в этой сессии не проверялся — требуется подключение
-устройства.
+два раунда независимого ревью), **Emulator** (AuroraOS-5.2.0.180, x86_64)
+и **Device** (TrustPhone T1, Aurora 5.2.2.140, aarch64).
 
 ### Причина и исправление
 
@@ -1629,6 +1628,42 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
 - Очистка: тестовые ключи `cutout_area/*` в dconf эмулятора сброшены,
   приложение остановлено и пакет снят (`package uninstall`), тестовые
   данные/конфиг приложения и временные файлы эмулятора/хоста удалены.
+
+### TrustPhone T1 (Device, Aurora 5.2.2.140, aarch64)
+
+- Устройство: экран 720×1600, `cutout_area` в dconf:
+  `height=80`, `width=63`, `x=31` (физические px; `y` отсутствует → 0).
+- На T1 стояла старая `0.1.0-1`; данные приложения
+  (`~/.local/share/ru.lifeteo/opencode`, `~/.config/ru.lifeteo/opencode`)
+  сохранены в tar, затем `package uninstall` → `package install` нового
+  `ru.lifeteo.opencode-2.6.3-1.aarch64.rpm`, данные восстановлены,
+  `permission grant ru.lifeteo.opencode --all-requested --disable-prompt`
+  выдал `Internet`/`UserDirs`. Установленный
+  `/opt/app/ru.lifeteo.opencode/2.6.3-1/bin/ru.lifeteo.opencode` совпал по
+  sha256 `56bc521835f4f841b81fab1bd24647a6b35a1684258049a7ccac753f5ef21b01`.
+- Symlink `~/.config/ru.lifeteo/opencode/dconf/user -> ~/.config/dconf/user`
+  создан автоматически из песочницы; дамп при прямом запуске (SSH, stderr):
+  `RUNE_AURORA_SAFE_AREA cutout_height=80 width=63 x=31 y=0 window_scale=1.0 safe_area=[80.00, 0.00, 0.00, 0.00] source=dconf`.
+- Запуск через `audb app launch` и снимки 720×1600: верхняя полоса ~80 px
+  (40 pt) под вырезом, кнопка «≡» ниже выреза (y≈122 px, вне области
+  `x=31..94, y=0..80`); тап `audb tap 68 122` открывает меню
+  «OpenCode / Файл / Правка / Вид / Переход / Окно / Справка» ниже зоны
+  выреза — кнопка и меню работают.
+- После проверки приложение остановлено, внешний `opencode-cli`, запущенный
+  прямым прогоном, остановлен; данные/бэкап T1 восстановлены, временные
+  файлы удалены; пакет `2.6.3-1` оставлен установленным на T1. Устройство
+  возвращено в исходное состояние (приложение не запущено).
+
+### Сборка aarch64
+
+- `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-aarch64
+  AURORA_CLI_DIR=/tmp/opencode-cli-arm64 AURORA_GHOSTTY_CACHE_DIR=$HOME/.cache/seer/ghostty-vt
+  AURORA_BUILD_JOBS=12 ./build.sh aarch64` — cold cross-сборка;
+  RPM `ru.lifeteo.opencode-2.6.3-1.aarch64.rpm` 217 041 874 байт, sha256
+  `55e700dcb0796dc486fe8849b41cedffd41e54d1a067f80530b0fa079143eeb1`;
+  бинарник 212 566 832 байт, sha256
+  `56bc521835f4f841b81fab1bd24647a6b35a1684258049a7ccac753f5ef21b01`;
+  test regular, `rpm-validator -p regular` OK (пустой rpath — warning).
 
 ## 6. Ограничения и блокеры
 
