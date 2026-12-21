@@ -2854,3 +2854,142 @@ opencode-desktop --locked` — OK, `scripts/guardrails.sh` — 14/14 passed)
   логи и скриншоты удалены; итоговые RPM оставлены в
   `packaging/aurora/.rpmbuild/RPMS/{x86_64,aarch64}/`; пакет `2.6.6-1`
   оставлен установленным на эмуляторе и T1, эмулятор остановлен.
+
+## 2026-12-21 — SSH-плагин (встроенный OpenSSH) и `OpenURI` каталогов (Compiled + Tested host, RPM, Emulator, Device T1)
+
+Уровни: **Compiled + Tested host** (форк Rune `rune-shell` тесты; opencode
+`cargo check -p opencode-desktop --locked`, `scripts/guardrails.sh` 14/14),
+**RPM x86_64/aarch64** (release 2, подпись test regular,
+`rpm-validator -p regular` OK), **Emulator** (AuroraOS-5.2.0.180, x86_64) и
+**Device** (TrustPhone T1, Aurora 5.2.2.140, aarch64). armv7hl: проверен
+только встроенный `ssh`; полная RPM-сборка armv7hl по-прежнему
+заблокирована известной ошибкой `rune-staging/src/owned.rs:27` после F8.
+
+### Задача
+
+Закрыть два открытых пункта F6: SSH-плагин в песочнице (`firejail
+--private-bin=ru.lifeteo.opencode` скрывает `/usr/bin/ssh` → `ssh: Permission
+denied (os error 13)`) и `OpenURI` каталога на T1 (`ru.omp.filemanager` на
+`file://`-каталог отвечает ошибкой `inode/directory`). Рабочие правки:
+субагенты A (форк Rune) и B (opencode/упаковка), независимое ревью — 2
+раунда (major: reveal файла — тоже каталог; поднят `Release`; minor: контекст
+`docker build`, `pipefail`/`SIGPIPE` в проверках `readelf`; закрыты), плюс
+найденный при Device/Emulator-проверке баг `login_env()?` в `process.rs`.
+
+### Изменения
+
+- **Форк Rune** (`rune-aurora`, ветка `aurora`, коммит
+  `f3b348d6b6f86adfacf059c28696c67e17c48f78`, запушен в `origin/aurora`):
+  - `crates/rune-shell/src/open_path/freedesktop.rs`: `aurora_uri` для
+    каталогов и `Reveal` (включая reveal файла → родительский каталог,
+    `target_is_dir = is_dir || matches!(action, PathAction::Reveal)`)
+    возвращает `aurora-ru.omp.filemanager:openDirectory?<percent-encoded
+    absolute path>` вместо `file://`; открытие файла остаётся `file://`;
+    для каталога путь валидируется (`/` и без NUL), кодируется
+    `percent_encode_path_bytes`;
+  - `crates/rune-shell/src/aurora_intent_tests.rs`: обновлены ожидания
+    (`open_directory_uses_filemanager_open_directory_uri`,
+    `reveal_directory_uses_filemanager_open_directory_uri`,
+    `reveal_file_uses_parent_directory_through_filemanager`), добавлен
+    `directory_uri_rejects_relative_path_and_nul`;
+  - `changelog/unreleased/2026-12-21-aurora-open-directory-uri.md`.
+  - Проверки: `cargo test -p rune-shell --lib path_uri_tests` — 5 passed,
+    `aurora_intent` — 6 passed; `cargo check -p rune-shell --features
+    dbus,desktop-shell` OK; `scripts/file-size.sh` errors 0.
+  - Пин синхронно поднят на `f3b348d6b6…` в `opencode/aurora/Cargo.toml`,
+    `Cargo.lock`, `packaging/aurora/build.sh` (и в активных доках/README/
+    `Cross.toml`).
+- **opencode `packages/desktop/apps/desktop/src/plugin_host/services/process.rs`:**
+  `resolve_program` на Linux+Авроре для bare `ssh` подставляет
+  `<prefix>/libexec/ssh` (от `current_exe()`); `base_env` —
+  `login_env().map(...)` (в песочнице `login_env()` возвращает `None`, т.к.
+  скрыт login-shell `/bin/sh`; первая версия с `?` теряла резолв и снова
+  запускала системный `ssh` — исправлено). При отсутствии bundled-файла
+  поведение прежнее; Windows/обычный Linux не затронуты.
+- **Упаковка:**
+  - новый `packaging/aurora/Dockerfile.ssh`: Ubuntu 22.04, OpenSSH portable
+    `9.9p2` (tarball `cdn.openbsd.org`, sha256 закреплён), x86_64/aarch64/
+    armv7hl, статические `libcrypto`/`libz` (`-Wl,-Bstatic -lcrypto -lz
+    -Wl,-Bdynamic`), проверка ELF/NEEDED/GLIBC/RPATH внутри образа;
+  - `packaging/aurora/build.sh`: `build_ssh` собирает/пересобирает
+    `opencode-aurora-ssh-<arch>` (`AURORA_SSH_REBUILD=1` или Dockerfile
+    новее), извлекает `/out/ssh` в `bin/<arch>/ssh`, проверяет
+    ELF/NEEDED/GLIBC/GLIBCXX/RPATH и `ssh -V` (x86_64); Docker требуется
+    теперь и для x86_64; контекст `docker build` — `$ROOT/rpm`; новые
+    `readelf`-проверки без `grep -q`-пайпов под `pipefail`; `AURORA_SSH_REBUILD`
+    в шапке;
+  - `rpm/ru.lifeteo.opencode.spec`: `Release: 2`, `ssh` (0755) в
+    `%{_libexecdir}/%{name}/ssh` для всех архитектур (`%install`/`%files`,
+    `opencode-cli` остаётся только x86_64/aarch64).
+
+### Сборка и артефакты
+
+- x86_64: `ssh` 4 816 656 байт, sha256
+  `dae9b84b5d85efaffccd041d52eca3a67f88135e16433b235220a0d7bcd10053`
+  (`OpenSSH_9.9p2, OpenSSL 3.0.2`, NEEDED `libc.so.6`, GLIBC max 2.34);
+  main после strip 236 372 736 байт, sha256
+  `18bd9ac0ed48570fdf2e53bdb895d684398ac7b31356d6385bd9129480dacf23`;
+  RPM `ru.lifeteo.opencode-2.6.6-2.x86_64.rpm` 227 759 576 байт, sha256
+  `b16fb0a763d322bebfdf9dac89b718c894655a5526e06abf77ad556f5a13f468`.
+- aarch64: `ssh` 4 446 664 байт, sha256
+  `edd088ff3ae08164c59d28c7c817afd7886bc0d061c6305f80e51f40c76722f9`
+  (NEEDED `libc.so.6`/`ld-linux-aarch64.so.1`, GLIBC max 2.34); main после
+  strip 214 421 808 байт, sha256
+  `d87ed7296632b101e8c12e8605592c8eb858a140e430e82d74406281952c1368`;
+  `opencode-cli` без изменений (`d5eb9afd…`); RPM
+  `ru.lifeteo.opencode-2.6.6-2.aarch64.rpm` 221 963 197 байт, sha256
+  `cfb50358ad882a8cec95cd9739b390bb4d472343b19591c1598e674debdb85c3`.
+- armv7hl `ssh`: образ `opencode-aurora-ssh-armv7hl` собран, `/out/ssh`
+  2 672 436 байт, ELF32 ARM EABI5 hard-float, NEEDED
+  `libc.so.6`/`ld-linux-armhf.so.3`, GLIBC max 2.34; полный armv7hl RPM не
+  собирался (известный блокер `rune-staging`).
+
+### Emulator (x86_64)
+
+- Установка 2.6.6-2 (из-за пересборки с тем же NEVR выполнены uninstall +
+  install и `permission grant --all-requested --disable-prompt`; после
+  переустановки выдан диалог разрешений `Internet`/`UserDirs`); sha256
+  установленных main/`ssh` совпали; `ssh -V` из
+  `/opt/app/.../libexec/ssh` — `OpenSSH_9.9p2, OpenSSL 3.0.2`.
+- SSH-плагин: Settings › Серверы › «+» → «Добавить SSH-сервер» →
+  `defaultuser@127.0.0.1` → Askpass host key dialog (ED25519 fingerprint)
+  → «Доверять и подключиться» → журнал:
+  `plugin ssh: [ssh] connect failed (connection): Warning: Permanently added
+  '127.0.0.1' ... defaultuser@127.0.0.1: Permission denied (publickey)`.
+  Bundled `ssh` и Askpass работают внутри firejail; `OpenSSH не найден`/
+  `Permission denied (os error 13)` больше нет.
+- `OpenURI` каталога на эмуляторе не проверить — в образе 5.2.0.180 нет
+  intentresolver/файлового менеджера.
+
+### Device TrustPhone T1 (Aurora 5.2.2.140, aarch64)
+
+- Установка 2.6.6-2 поверх 2.6.6-1: `installed: true, verified: true`,
+  `changed: true`; sha256 main/`ssh` совпали; `ssh -V` из
+  `/opt/app/.../current/libexec/ssh` — `OpenSSH_9.9p2, OpenSSL 3.0.2`;
+  `/usr/libexec/ru.lifeteo.opencode/ssh` — symlink на current.
+- **Export logs/reveal:** Справка → «Экспортировать журналы…» создал
+  `~/Downloads/opencode-debug-20261221T133030.zip` (28 260 байт), auto-reveal
+  открыл `~/Downloads` в `ru.omp.filemanager` (ZIP виден), ошибки
+  `inode/directory` нет.
+- **SSH-плагин:** Settings › Серверы › «+» → «Добавить SSH-сервер» →
+  `defaultuser@127.0.0.1` → Askpass host key dialog → «Доверять и
+  подключиться» → Askpass-запрос пароля
+  `defaultuser@127.0.0.1's password:`. Вход не выполнялся (пароль не
+  вводился), диалог отменён, сервер не сохранён. Ограничение: `~/.ssh` в
+  песочнице не whitelisted — `known_hosts` в домашнем `.ssh` не сохранился
+  после остановки приложения; ключи/конфиг из `~/.ssh` внутри песочницы
+  недоступны/не переживают сессию (вход по паролю через Askpass или `-i` в
+  доступном каталоге).
+- Не проверялось: полный SSH-вход/туннель/`ControlMaster`/`-L`/bootstrap
+  `opencode` на удалённом хосте (нужны учётные данные стенда); MVK-T2101/
+  armv7hl полный RPM.
+
+### Очистка
+
+Тестовый ZIP в `~/Downloads` T1 удалён, приложение и файловый менеджер на T1
+остановлены (SSH-сервер не сохранён); на эмуляторе приложение остановлено,
+эмулятор остановлен по завершении проверки; временные target-каталоги,
+скриншоты, логи и тестовые файлы удалены; итоговые RPM
+`ru.lifeteo.opencode-2.6.6-2.{x86_64,aarch64}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`; пакет 2.6.6-2 оставлен установленным на
+эмуляторе и T1. Ключи/сертификаты подписи не печатались.

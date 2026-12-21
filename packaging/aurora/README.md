@@ -6,12 +6,16 @@
   `opencode-desktop` из `opencode/packages/desktop` (нативная сборка `cargo`,
   профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1`, CPU-only через
   форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`, закреплённая ревизия
-  `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`) с `Permissions=Internet;UserDirs`,
-  встроенным `opencode-cli` 2.6.6 (локальный сервер), XDG-путями в
+  `f3b348d6b6f86adfacf059c28696c67e17c48f78`) с `Permissions=Internet;UserDirs`,
+  встроенным `opencode-cli` 2.6.6 (локальный сервер), встроенным клиентом
+  OpenSSH 9.9p2 `ssh` (`/usr/libexec/ru.lifeteo.opencode/ssh`, для SSH-плагина
+  в песочнице firejail), XDG-путями в
   whitelisted-каталогах песочницы `~/.local/share/ru.lifeteo/opencode`,
   `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`;
   в форке Rune (ветка `aurora`, 2026-12-20: `8059394c`/`c9cb91c9`) добавлены
-  Aurora `OpenURI`-интенты (`open_path`/`reveal_path`/`open_url`), CPU-only
+  Aurora `OpenURI`-интенты (`open_path`/`reveal_path`/`open_url`; с
+  2026-12-21 `f3b348d6b6` каталоги открываются через
+  `aurora-ru.omp.filemanager:openDirectory?...`), CPU-only
   Slug-фоллбэк, safe area выреза камеры через dconf (`40ebe2d543`/`3ffeb932d9`, 2026-12-21), а также Maliit IME через peer-D-Bus (`crates/rune-dbus`,
   `crates/rune-window/.../maliit`, `baca8d1e`, 2026-12-19; скрытие жестом
   остаётся скрытым до reset/смены purpose и возврат тапом по полю —
@@ -51,7 +55,8 @@ packaging/aurora/
   README.md                               этот файл
   Cross.toml, Dockerfile.aarch64          cross-сборка opencode-desktop для aarch64 (образ opencode-aurora-aarch64)
   Dockerfile.armv7hl                      cross-сборка opencode-desktop для armv7hl (образ opencode-aurora-armv7hl)
-  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-1
+  Dockerfile.ssh                          сборка встроенного OpenSSH 9.9p2 ssh (образ opencode-aurora-ssh-<arch>)
+  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-2
   rpm/ru.lifeteo.opencode.desktop         .desktop приложения
   rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
   .aurora-build/                          генерируется при сборке x86_64/aarch64/armv7hl (в git не коммитится)
@@ -73,7 +78,7 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 
 Версионирование RPM: `Version` в spec — продуктовая версия апстрима из
 `opencode/package.json` (сейчас `2.6.6`), `Release` — вручную задаваемый номер
-сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `1`): на новую
+сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `2`): на новую
 сборку он увеличивается на 1, при смене `Version` сбрасывается в `1`.
 `build.sh` читает `Version`/`Release` из spec, сверяет `Version` с
 `opencode/package.json` (а для x86_64/aarch64 также с
@@ -91,11 +96,14 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 
 ## Требования
 
+- Docker нужен для всех архитектур (включая `x86_64`): из `Dockerfile.ssh`
+  собирается встроенный `ssh` (`opencode-aurora-ssh-<arch>`, кэшируется;
+  пересборка — `AURORA_SSH_REBUILD=1` или если `Dockerfile.ssh` новее образа).
 - Rust-тулчейн `1.99.1` (`opencode/packages/desktop/rust-toolchain.toml` —
   для реального `opencode-desktop`; `opencode/aurora/rust-toolchain.toml` —
   для MVP-крейта) и `cargo`/`rustc`.
 - Форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git), ветка `aurora`,
-  закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` (локальный клон не обязателен; нужен
+  закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78` (локальный клон не обязателен; нужен
   доступ к GitHub/cargo-кэшу форка):
   - для `x86_64` и `aarch64` 23 прямые git-зависимости Rune (включая
     `rune-kit-core` и `rune-theme-opencode`) перенаправляются на форк через
@@ -165,8 +173,9 @@ cd packaging/aurora
 Шаги `build.sh`:
 
 1. Проверяет `cargo`/`rustc`, инструменты PSDK и (при подписи) наличие
-   ключа/сертификата; для `aarch64` и `armv7hl` — наличие `cross` и Docker
-   (`docker build`/strip); при отсутствии образа `opencode-aurora-aarch64`
+   ключа/сертификата; Docker — для всех архитектур (для `aarch64`/`armv7hl`
+   также `cross`; `docker build`/strip и сборка встроенного `ssh` из
+   `Dockerfile.ssh`); при отсутствии образа `opencode-aurora-aarch64`
    собирает его из `Dockerfile.aarch64`, а `opencode-aurora-armv7hl` — из
    `Dockerfile.armv7hl`.
 2. Собирает бинарник:
@@ -176,7 +185,7 @@ cd packaging/aurora
      - создаёт `.aurora-build/cargo-aurora-desktop.toml` с секциями
        `[resolver] lockfile-path = ".aurora-build/Cargo.lock"` и
        `[patch."https://github.com/anomalyco/rune"]` с `git = https://github.com/danilvoe/rune.git`,
-       `rev = 2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` для 23 прямых git-зависимостей Rune (включая
+       `rev = f3b348d6b6f86adfacf059c28696c67e17c48f78` для 23 прямых git-зависимостей Rune (включая
        `rune-kit-core` и `rune-theme-opencode`) и копирует upstream
        `Cargo.lock` в `.aurora-build/Cargo.lock`;
      - из рабочей директории `packages/desktop` запускает
@@ -208,10 +217,15 @@ cd packaging/aurora
    x86_64-хосте) и десктоп стрипается (`strip`/`aarch64-linux-gnu-strip`),
    `opencode-cli` не стрипается; для armv7hl десктоп стрипается
    `arm-linux-gnueabihf-strip` из образа, `opencode-cli` в пакет не входит.
+4a. Собирает/извлекает встроенный OpenSSH 9.9p2 `ssh` (`Dockerfile.ssh`,
+   образ `opencode-aurora-ssh-<arch>`; пересборка при `AURORA_SSH_REBUILD=1`
+   или если `Dockerfile.ssh` новее) в `bin/<arch>/ssh` и проверяет его ELF,
+   `NEEDED` (без динамических libcrypto/libssl/libz/libstdc++), `GLIBC`,
+   отсутствие RPATH/RUNPATH, `ssh -V` на x86_64.
 5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
    `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
    `--target "$ARCH"`:
-   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-1.<arch>.rpm`.
+   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-2.<arch>.rpm`.
    Для всех архитектур `__strip` заменён на `/bin/true` (десктоп уже stripped
    выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
@@ -233,7 +247,8 @@ cd packaging/aurora
 | `AURORA_DESKTOP_TARGET_DIR` | `opencode/aurora/target-desktop` (x86_64), `opencode/aurora/target-cross-aarch64` (aarch64), `opencode/aurora/target-cross-armv7hl` (armv7hl) | target-каталог `opencode-desktop`; относительный путь нормализуется от корня `opencode/`, можно задать внешний каталог при нехватке места |
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64/armv7hl |
-| `AURORA_RUNE_FORK_REV` | `2ce10f6b…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_RUNE_FORK_REV` | `f3b348d6…` | закреплённая ревизия ветки `aurora` форка Rune |
+| `AURORA_SSH_REBUILD` | `0` | пересобрать Docker-образ встроенного `ssh` `opencode-aurora-ssh-<arch>` (`Dockerfile.ssh`), даже если он есть и новее Dockerfile |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.6`) | версия встраиваемого `opencode-cli` (x86_64/aarch64); override допустим только равный версии продукта/`Version` RPM, иначе сборка останавливается |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
 | `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64/armv7hl `cross` (монтируется в контейнер) |
@@ -278,7 +293,7 @@ AURORA_SIGN=0 AURORA_VALIDATE=0 ./build.sh
 ## Установка, запуск и проверка в эмуляторе
 
 ```sh
-audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-1.x86_64.rpm
+audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-2.x86_64.rpm
 audb --device emulator app launch ru.lifeteo.opencode
 audb --device emulator logs -n 200      # stderr/stdout приложения в journald
 # или живой хвост по root SSH: ssh -p 2223 -i ~/AuroraOS/vmshare/ssh/private_keys/sdk root@localhost 'journalctl -f'
@@ -303,6 +318,17 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 произвольные подкаталоги `~` — нет). Без `RUNE_CPU_FIRST` на Авроре Rune сам
 выбирает CPU-only (F3), в журнале нет `rune: no GPU`/`needs the GPU`, в
 картах процесса нет `libvulkan`/`libEGL`/`libGLES`.
+Для всех архитектур в пакет входит клиент OpenSSH 9.9p2
+`/usr/libexec/ru.lifeteo.opencode/ssh` (APM:
+`/opt/app/ru.lifeteo.opencode/<ver>/libexec/ssh`, статические libcrypto/zlib,
+NEEDED только libc/ld-linux): `process.rs` на Linux+Авроре резолвит bare
+`ssh` SSH-плагина в этот файл (системный `/usr/bin/ssh` скрыт
+`firejail --private-bin=<пакет>`); на эмуляторе и T1 плагин доходит до
+Askpass-диалогов host key/пароля. `OpenURI` каталогов (включая `reveal`
+файла → родительский каталог) идёт через
+`aurora-ru.omp.filemanager:openDirectory?<percent-encoded path>`, поэтому
+`Export logs` на T1 открывает `~/Downloads` в файловом менеджере (без
+ошибки `inode/directory`).
 
 Для armv7hl это реальный `opencode-desktop` без `opencode-cli`: в журнале нет
 `rune: no GPU`/`needs the GPU`/`RUNE_AURORA_MVP_*`, локальный сервер не
@@ -311,7 +337,7 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 историческому `opencode/aurora`.
 
 Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<version>-<release>/`
-(например, `2.6.6-1`);
+(например, `2.6.6-2`);
 `rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
 (лончер/сплэш), а не только через `audb`.
 

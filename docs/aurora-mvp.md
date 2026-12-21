@@ -97,7 +97,7 @@ Vulkan API появился (см. `doc/5.2.0/software_development/guides/vulkan
 `opencode/aurora/Cargo.toml`:
 
 ```toml
-rune = { git = "https://github.com/danilvoe/rune.git", rev = "2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "f3b348d6b6f86adfacf059c28696c67e17c48f78", default-features = false, features = [
     "cpu-boot", "text-full", "embedded-sans",
 ] }
 ```
@@ -212,7 +212,7 @@ ARM EABI5 hard-float), glibc 2.38, libstdc++ 6.0.30, экран 1200×2000,
   отправляются.
 - Патч Rune живёт в форке [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
   ветка `aurora` (от `e0f37acc7267`), актуальная закреплённая ревизия —
-  `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` (см. `AURORA_FORK.md`);
+  `f3b348d6b6f86adfacf059c28696c67e17c48f78` (см. `AURORA_FORK.md`);
   локальный клон — `rune-aurora/`.
 - История: armv7hl (MVK-T2101, Aurora 5.1.6) проверен на уровне Device для
   MVP (см. выше); aarch64 (TrustPhone T1, Aurora 5.2.2) и реальный

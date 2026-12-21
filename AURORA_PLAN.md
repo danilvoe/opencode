@@ -29,7 +29,7 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
+ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
 (F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
 `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` —,
 safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, Maliit
@@ -172,6 +172,31 @@ dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от обще
 установка/версия/sha256, запуск через `audb` и с иконки, локальный сервер
 `opencode-cli` 2.6.6 (`/api/info` 200), Maliit hide/tap, ввод текста и меню;
 подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5p.
+
+2026-12-21 (Release 2, **Compiled + Tested host, RPM, Emulator x86_64,
+Device TrustPhone T1**): закрыты открытые пункты F6 по SSH-плагину и
+`OpenURI` каталога. В пакет для всех архитектур добавлен встроенный клиент
+OpenSSH 9.9p2 `ssh` (`packaging/aurora/Dockerfile.ssh`, статические
+libcrypto/zlib, NEEDED только libc/ld-linux, GLIBC max 2.34;
+`/usr/libexec/ru.lifeteo.opencode/ssh`), `build.sh` собирает/извлекает
+`bin/<arch>/ssh` и проверяет ELF, `process.rs` на Linux+Авроре резолвит bare
+`ssh` в `<prefix>/libexec/ssh` (включая случай, когда `login_env()` в
+песочнице `None`). Форк Rune `f3b348d6b6` (`open_path/freedesktop.rs`):
+`open_path`/`reveal_path` каталогов (включая reveal файла → родительский
+каталог) шлют `OpenURI` с `aurora-ru.omp.filemanager:openDirectory?<path>`
+вместо `file://` (ошибка `inode/directory` на T1), открытие файла остаётся
+`file://`; пин поднят в `aurora/Cargo.toml`, `Cargo.lock`, `build.sh`.
+RPM `ru.lifeteo.opencode-2.6.6-2.{x86_64,aarch64}.rpm` собраны/подписаны/
+провалидированы; на эмуляторе и T1 SSH-плагин доходит до Askpass-диалогов
+host key и пароля, на T1 `Export logs` открывает `~/Downloads` в файловом
+менеджере (ZIP виден). Ограничения: полный SSH-вход/туннель/ControlMaster/
+bootstrap не проверялись (пароль не вводился), `~/.ssh` в песочнице не
+whitelisted (ключи/known_hosts из домашнего `.ssh` не используются/не
+переживают сессию); armv7hl `ssh` собран и проверен, но полный armv7hl RPM
+по-прежнему заблокирован `rune-staging/src/owned.rs:27` после F8;
+`Export logs` на эмуляторе не проверить (нет intentresolver/файлового
+менеджера); подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md`
+§5q.
 
 ## Цель этапа M0 (спайк)
 
@@ -728,11 +753,16 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    - На эмуляторе 2026-12-20 измерены CPU/память полного desktop и
      `wl_shm`-слоты; `ElementShader`, `SlugText`, `NativeSurface`, `Effect`
      проверены на эмуляторе (`Effect` — с office-engine `0.5.1-11`).
-   - **Остаётся:** Device-проверка MVK-T2101/5.1.6/armv7hl; `OpenURI`/reveal
-     на реальном файловом менеджере (на T1 ошибка `inode/directory`);
-     SSH-плагин в песочнице (`ssh: Permission denied`); создание сессии на
-     внешнем сервере с провайдером; UI-мелочи (обрезка строки метода на
-     360 pt, английские fallback-тексты, футер под Maliit в режиме пароля).
+   - **Остаётся:** Device-проверка MVK-T2101/5.1.6/armv7hl (полный armv7hl
+     RPM заблокирован `rune-staging/src/owned.rs:27` после F8; `ssh` для
+     armv7hl собран/проверен); `OpenURI`/reveal каталога на T1 закрыт
+     2026-12-21 (`openDirectory`, §5q), `OpenURI` по-прежнему не умеет
+     «выделить файл»; SSH-плагин на Авроре получает встроенный `ssh`
+     (2026-12-21, проверено до Askpass-диалогов; полный вход/туннель/
+     ControlMaster/bootstrap не проверялись, `~/.ssh` в песочнице не
+     whitelisted); создание сессии на внешнем сервере с провайдером;
+     UI-мелочи (обрезка строки метода на 360 pt, английские fallback-тексты,
+     футер под Maliit в режиме пароля).
 6. **Подключение к внешнему/удалённому серверу — частично проверено
    (2026-12-20, §5i/§5j `docs/aurora-desktop.md`):** выполнены на эмуляторе
    x86_64 (AuroraOS-5.2.0.180) и TrustPhone T1 (5.2.2):
@@ -767,13 +797,13 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
      показывает QR-код (`Expires in 4:39`, кнопки `Edit`/`Refresh`/
      `Copy link`), переключатель `Remote access` становится включённым.
      Сканирование QR другим устройством/сквозной туннель не проверялись.
-   - **SSH-плагин (`plugins/ssh`):** диалог «Добавить SSH-сервер» работает,
-     но запуск `ssh` в песочнице падает: «OpenSSH не найден…», детали
-     `ssh: Permission denied (os error 13)` при наличии `/usr/bin/ssh`
-     (firejail запускает приложение с `--private-bin=ru.lifeteo.opencode`,
-     `/usr/bin/ssh` скрыт); нужно отдельно разобрать песочницу/bundled ssh и
-     проверить Askpass/`ControlMaster`/`-L`; WSL — только Windows (нецелевая
-     платформа).
+   - **SSH-плагин (`plugins/ssh`):** закрыто на эмуляторе x86_64 и T1
+     2026-12-21 (Release 2, §5q): в пакет встроен OpenSSH 9.9p2 `ssh`
+     (`/usr/libexec/ru.lifeteo.opencode/ssh`), `process.rs` на Linux+Авроре
+     резолвит его в `<prefix>/libexec/ssh`; проверено до Askpass-диалогов
+     host key и пароля (полный вход/туннель/`ControlMaster`/`-L`/bootstrap
+     сервера не проверялись — нужны учётные данные стенда; `~/.ssh` в
+     песочнице не whitelisted); WSL — только Windows (нецелевая платформа).
    - **Итог:** записан в `AURORA_HISTORY.md` и `docs/aurora-desktop.md`
      §5i/§5j (Emulator/Device).
 7. **F8 — синхронизация форка Rune с upstream (закрыто 2026-12-21;
@@ -881,11 +911,13 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   удаление/переименование проверены на эмуляторе и T1; в §5j на эмуляторе
   проверены TLS через OS root store + имя хоста (`/etc/hosts`, зелёный
   health) и pairing QR-плагин (`Pair device`, QR, `Remote access`), на T1 —
-  отказ самоподписанного сертификата. Открыто: SSH-плагин в песочнице
-  получает `ssh: Permission denied (os error 13)` (`firejail --private-bin`
-  скрывает `/usr/bin/ssh`); `OpenURI` каталога на T1 — `inode/directory`;
-  не проверялись создание сессии на внешнем сервере (нужен провайдер),
-  публичный DNS/интернет, сквозной OpenTunnel/сканирование QR, MVK/armv7hl
+  отказ самоподписанного сертификата. С 2026-12-21: SSH-плагин встроенный
+  `ssh` + `process.rs` (проверено до Askpass-диалогов host key/пароля, §5q;
+  `~/.ssh` в песочнице не whitelisted); `OpenURI` каталога на T1 закрыт
+  через `aurora-ru.omp.filemanager:openDirectory?...` (`Export logs`
+  открывает `~/Downloads`, §5q). По-прежнему не проверялись создание сессии
+  на внешнем сервере (нужен провайдер), публичный DNS/интернет, сквозной
+  OpenTunnel/сканирование QR, полный SSH-вход/туннель, MVK/armv7hl
   (пункт 6 «Следующих шагов»).
 - **Доступ к файлам:** `UserDirs` покрывает стандартные каталоги
   (`~/Documents`, `~/Downloads`, `~/Public`, `~/Music`, `~/Pictures`,
@@ -893,16 +925,17 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
+  ветка `aurora`, ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
   (F1–F7, F9, правки 2026-12-20 и F8: OpenURI-интенты `8059394c`, CPU-only
   Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
   `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`, влит `upstream/dev`
   `cec2f02444` — `dd132fe741`; safe area выреза камеры 2026-12-21 —
-  `40ebe2d543`/`3ffeb932d9`; Maliit hide/tap — `2ce10f6b44`). Пин обновлён в
+  `40ebe2d543`/`3ffeb932d9`; Maliit hide/tap — `2ce10f6b44`; `openDirectory`
+  для каталогов — `f3b348d6b6`). Пин обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  RPM x86_64/aarch64 проверены на эмуляторе и T1 с предыдущей ревизией;
-  после F8 пересборка RPM/эмулятор/устройство выполнялись для Maliit
-  hide/tap (`2ce10f6b44`, Release 3, см. `docs/aurora-desktop.md` §5o).
+  Release 2 RPM `2.6.6-2` x86_64/aarch64 собран/подписан/провалидирован и
+  проверен на эмуляторе и T1 (§5q); armv7hl `ssh` собран, полный armv7hl
+  RPM не собирался (известный блокер `rune-staging/src/owned.rs:27`).
 - **armv7hl не собирается после F8:** `./build.sh armv7hl` падает на
   компиляции форка Rune — `crates/rune-staging/src/owned.rs:27`
   `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())`

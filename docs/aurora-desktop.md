@@ -9,7 +9,8 @@ clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и A
 secure-IME F9, §5j — F6: реальный `opencode-desktop` для armv7hl, TLS/DNS/
 pairing и нецелевые платформы, §5m — safe area под вырез камеры на
 эмуляторе и TrustPhone T1, §5n — скрытие caption-кнопок Rune на TrustPhone
-T1). Уровни: **Emulator** (эмулятор
+T1, §5q — встроенный OpenSSH `ssh` для SSH-плагина и `OpenURI` каталогов
+через `openDirectory` (Emulator + Device T1)). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
 aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
 собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
@@ -25,9 +26,9 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   `cec2f02444`, юнит-тесты Rune на хосте; форк
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
   ветка `aurora`, закреплённая ревизия
-  `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`, коммиты `8059394c`/`c9cb91c9`/
+  `f3b348d6b6f86adfacf059c28696c67e17c48f78`, коммиты `8059394c`/`c9cb91c9`/
   `77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`/`40ebe2d543`/`3ffeb932d9`/
-  `2ce10f6b44`); **Compiled + RPM** — cross-сборка
+  `2ce10f6b44`/`f3b348d6b6`); **Compiled + RPM** — cross-сборка
   armv7hl (§5j).
 - **Host-run** — проверка сборки/ELF и подготовка RPM на хосте.
 
@@ -39,7 +40,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
 - профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1` из
   `packages/desktop/rust-toolchain.toml`;
 - подключение форка Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git)
-  (ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`) без правки
+  (ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
   `[patch."https://github.com/anomalyco/rune"]` на 23 прямые git-зависимости
@@ -1733,7 +1734,7 @@ x86_64), Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).**
   скрытия `maliit_target == None` совпадал с `clean == None`, и
   `Sync(None)` не доходил до воркера.
 - Реализовано в форке Rune (ветка `aurora`, коммит `2ce10f6b44`,
-  запушен; пин `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` в
+  запушен; пин `f3b348d6b6f86adfacf059c28696c67e17c48f78` в
   `aurora/Cargo.toml`, `aurora/Cargo.lock`, `packaging/aurora/build.sh`):
   - `crates/rune-window/src/unix/wayland/maliit/machine.rs`: при
     `panel == Hidden` показ (`Reset`/`UpdateWidget(focus_changed=true)`/`Show`/
@@ -1880,6 +1881,130 @@ Rune-зависимости; `opencode-cli` версии 2.6.6 скачан `fet
   `.aurora-build/`, логи и скриншоты удалены; пакет `2.6.6-1` оставлен
   установленным на эмуляторе и T1, эмулятор остановлен.
 
+## 5q. 2026-12-21: SSH-плагин (встроенный OpenSSH) и `OpenURI` каталогов через `openDirectory`
+
+Уровни: **Compiled + guardrails/Tested host**, **RPM x86_64/aarch64**
+(подпись test regular, `rpm-validator -p regular` OK), **Emulator**
+(AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
+aarch64). armv7hl: собран и проверен только `ssh`-бинарь (полная RPM-сборка
+armv7hl по-прежнему заблокирована известной ошибкой форка
+`rune-staging/src/owned.rs:27` после F8).
+
+### Причины и исправления
+
+- **SSH-плагин.** Firejail-профиль приложения (`--private-bin=ru.lifeteo.opencode`)
+  скрывает системный `/usr/bin/ssh`, поэтому плагин падал с
+  `ssh: Permission denied (os error 13)` («OpenSSH не найден»). Добавлены:
+  - `packaging/aurora/Dockerfile.ssh` — сборка OpenSSH portable `9.9p2` для
+    x86_64/aarch64/armv7hl на Ubuntu 22.04 (GCC 12, glibc 2.35), tarball
+    закреплён по sha256, `libcrypto`/`libz` статически
+    (`-Wl,-Bstatic -lcrypto -lz -Wl,-Bdynamic`); проверка внутри образа
+    (класс/машина ELF, NEEDED без libcrypto/libssl/libz/libstdc++, без
+    RPATH/RUNPATH, GLIBC ≤ 2.35).
+  - `packaging/aurora/build.sh`: для всех архитектур (включая x86_64)
+    `build_ssh` собирает/пересобирает образ `opencode-aurora-ssh-<arch>`
+    (`AURORA_SSH_REBUILD=1` или если `Dockerfile.ssh` новее), извлекает
+    `/out/ssh` в `bin/<arch>/ssh` и проверяет ELF/NEEDED/GLIBC/GLIBCXX/RPATH;
+    на x86_64 запускает `ssh -V`. Docker теперь требуется и для x86_64.
+  - `rpm/ru.lifeteo.opencode.spec` (`Release: 2`): `ssh` (0755) в
+    `%{_libexecdir}/ru.lifeteo.opencode/ssh` для всех архитектур (APM:
+    `/opt/app/ru.lifeteo.opencode/<ver>/libexec/ssh`); `opencode-cli` остаётся
+    только x86_64/aarch64.
+  - `packages/desktop/apps/desktop/src/plugin_host/services/process.rs`:
+    `resolve_program` на Linux+Авроре (`running_on_aurora()`) для bare `ssh`
+    подставляет `<prefix>/libexec/ssh` (от `current_exe()`); `login_env()`
+    может быть `None` в песочнице (`/bin/sh` скрыт), но подмена пути
+    сохраняется (`base_env: login_env().map(...)`); при отсутствии файла —
+    прежнее поведение, обычный Linux/Windows не затронуты.
+  - Найденный при проверке на эмуляторе баг: первая версия правки делала
+    `let env = login_env()?`, из-за `None` резолв терялся и снова запускался
+    системный `ssh`; исправлено до финальной сборки.
+- **`OpenURI` каталога.** Файловый менеджер T1
+  (`/usr/share/ru.omp.filemanager/qml/ru.omp.filemanager.qml`) в `OpenURI`
+  понимает собственные URI `aurora-ru.omp.filemanager:openStorage[?path]` и
+  `aurora-ru.omp.filemanager:openDirectory?<decoded path>`, а `file://` на
+  каталог отвергает (`inode/directory`). В форке Rune (коммит `f3b348d6b6`,
+  ветка `aurora`, запушен; пин в `opencode/aurora/Cargo.toml`, `Cargo.lock`,
+  `packaging/aurora/build.sh` обновлён) `aurora_uri` (`rune-shell/src/
+  open_path/freedesktop.rs`) для каталога и для `Reveal` (включая reveal
+  файла → родительский каталог) формирует
+  `aurora-ru.omp.filemanager:openDirectory?<percent-encoded absolute path>`;
+  `Open` файла остаётся `file://`. Тесты `path_uri_tests` — 5 passed,
+  `aurora_intent` — 6 passed, `cargo check -p rune-shell --features
+  dbus,desktop-shell` OK, `scripts/file-size.sh` errors 0. Схема не описана в
+  `aurora-docs`, подтверждена на T1 и эмпирически через `InvokeIntent`.
+
+### Сборка и артефакты
+
+- `./build.sh x86_64`: `ssh` 4 816 656 байт (sha256
+  `dae9b84b5d85efaffccd041d52eca3a67f88135e16433b235220a0d7bcd10053`,
+  `OpenSSH_9.9p2, OpenSSL 3.0.2`, NEEDED только `libc.so.6`, GLIBC max 2.34);
+  main-бинарник после strip 236 372 736 байт (sha256
+  `18bd9ac0ed48570fdf2e53bdb895d684398ac7b31356d6385bd9129480dacf23`);
+  RPM `ru.lifeteo.opencode-2.6.6-2.x86_64.rpm` 227 759 576 байт (sha256
+  `b16fb0a763d322bebfdf9dac89b718c894655a5526e06abf77ad556f5a13f468`).
+- `./build.sh aarch64`: `ssh` 4 446 664 байт (sha256
+  `edd088ff3ae08164c59d28c7c817afd7886bc0d061c6305f80e51f40c76722f9`,
+  NEEDED `libc.so.6`/`ld-linux-aarch64.so.1`, GLIBC max 2.34); main-бинарник
+  после strip 214 421 808 байт (sha256
+  `d87ed7296632b101e8c12e8605592c8eb858a140e430e82d74406281952c1368`);
+  `opencode-cli` без изменений (sha256 `d5eb9afd…`); RPM
+  `ru.lifeteo.opencode-2.6.6-2.aarch64.rpm` 221 963 197 байт (sha256
+  `cfb50358ad882a8cec95cd9739b390bb4d472343b19591c1598e674debdb85c3`).
+- armv7hl: образ `opencode-aurora-ssh-armv7hl` собран, `/out/ssh` 2 672 436
+  байт, ELF32 ARM EABI5 hard-float, NEEDED `libc.so.6`/`ld-linux-armhf.so.3`,
+  GLIBC max 2.34; полный armv7hl RPM не пересобирался (известный блокер
+  `rune-staging`).
+
+### Проверка на эмуляторе (Emulator x86_64)
+
+- Установка/переустановка 2.6.6-2 (APM не переустанавливает тот же NEVR,
+  выполнены uninstall + install + `permission grant --all-requested
+  --disable-prompt` — после переустановки диалог разрешений, выданы
+  `Internet`/`UserDirs`), sha256 установленных main/`ssh` совпали;
+  `ssh -V` из `/opt/app/.../libexec/ssh` — `OpenSSH_9.9p2, OpenSSL 3.0.2`.
+- SSH-плагин: Settings › Серверы › «+» → «Добавить SSH-сервер» →
+  `defaultuser@127.0.0.1` → Askpass-диалог host key («Подключиться к
+  127.0.0.1», ED25519 fingerprint) → «Доверять и подключиться» → в журнале
+  `plugin ssh: [ssh] connect failed (connection): Warning: Permanently added
+  '127.0.0.1' ... defaultuser@127.0.0.1: Permission denied (publickey)`.
+  Ошибки `OpenSSH не найден`/`Permission denied (os error 13)` больше нет;
+  bundled `ssh` реально запускается в firejail, `Askpass` работает.
+- `OpenURI` каталогов на эмуляторе не проверить: в образе 5.2.0.180 нет
+  файлового менеджера/intentresolver (как и раньше).
+
+### Проверка на TrustPhone T1 (Device, Aurora 5.2.2.140)
+
+- Установка 2.6.6-2 поверх 2.6.6-1: `installed: true, verified: true`,
+  `changed: true`; sha256 main/`ssh` совпали с aarch64-сборкой;
+  `/usr/libexec/ru.lifeteo.opencode/ssh` — symlink в
+  `/opt/app/.../current/libexec/ssh`, запуск даёт `OpenSSH_9.9p2, OpenSSL
+  3.0.2`; `opencode-cli` 2.6.6 без изменений.
+- **`Export logs`/reveal:** Справка → «Экспортировать журналы…» создал
+  `~/Downloads/opencode-debug-20261221T133030.zip` (28 260 байт) и
+  auto-reveal открыл `~/Downloads` в `ru.omp.filemanager` (виден новый ZIP);
+  ошибки `inode/directory` нет. Reveal файла идёт через
+  `openDirectory`-URI родительского каталога.
+- **SSH-плагин:** Settings › Серверы › «+» → «Добавить SSH-сервер» →
+  `defaultuser@127.0.0.1` → Askpass host key dialog («Доверять и
+  подключиться») → Askpass-запрос пароля `defaultuser@127.0.0.1's password:`.
+  Плагин запускает bundled `ssh` внутри firejail, Askpass работает; вход не
+  выполнялся (пароль стенда не вводился), диалог отменён, сервер не
+  сохранён. `~/.ssh` пользователя в песочнице не whitelisted: `known_hosts`
+  в домашнем `.ssh` не сохранился после остановки приложения (ключи/
+  `known_hosts` из `~/.ssh` внутри песочницы недоступны/не переживают
+  сессию) — ограничение зафиксировано ниже.
+
+### Очистка
+
+Тестовый ZIP в `~/Downloads` удалён, приложение/файловый менеджер на T1
+остановлены, тестовый SSH-сервер не сохранён; на эмуляторе приложение
+остановлено, пакет 2.6.6-2 оставлен установленным; эмулятор будет остановлен
+по завершении сессии. Временные `target`-каталоги, скриншоты, логи и прочие
+артефакты сборки удаляются по завершении задачи; итоговые RPM
+`ru.lifeteo.opencode-2.6.6-2.{x86_64,aarch64}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -1908,10 +2033,17 @@ Rune-зависимости; `opencode-cli` версии 2.6.6 скачан `fet
   (отвергается на T1), TLS через OS root store и имя хоста через
   `/etc/hosts` (эмулятор, зелёный health) и pairing QR-плагин (`Pair device`,
   QR, `Expires`, `Copy link`, `Remote access` на эмуляторе).
-  Открыто/блокеры: SSH-плагин в песочнице падает с `ssh: Permission denied
-  (os error 13)` (`firejail --private-bin=ru.lifeteo.opencode` скрывает
-  `/usr/bin/ssh`, диалог работает); `OpenURI` каталога на T1 —
-  `inode/directory`; создание/открытие новой сессии на внешнем сервере
+  Открыто/блокеры: SSH-плагин — в пакет встроен OpenSSH 9.9p2 `ssh`
+  (`/usr/libexec/ru.lifeteo.opencode/ssh`), `process.rs` резолвит его на
+  Linux+Авроре; на эмуляторе и T1 проверено до Askpass-диалогов host key и
+  пароля (полный вход/туннель/`ControlMaster`/bootstrap сервера не
+  проверялись; `~/.ssh` пользователя в песочнице не whitelisted —
+  ключи/`known_hosts` из домашнего `.ssh` не используются/не сохраняются,
+  возможен вход по паролю через Askpass или `-i` в доступном каталоге);
+  `OpenURI` каталога на T1 закрыт 2026-12-21 (`Export logs` открывает
+  `~/Downloads` через `aurora-ru.omp.filemanager:openDirectory?...`, §5q),
+  выделить файл в каталоге `OpenURI` по-прежнему не умеет; создание/открытие
+  новой сессии на внешнем сервере
   (нужен провайдер) и публичный DNS/интернет не проверялись; сквозной
   OpenTunnel/сканирование QR другим устройством не проверялись; на
   MVK/armv7hl и других песочницах не проверялось.
@@ -1926,10 +2058,10 @@ Rune-зависимости; `opencode-cli` версии 2.6.6 скачан `fet
   MVK-T2101/5.1.6 и другие песочницы, preedit/замена диапазонов,
   `imInitiatedHide`/`activationLostEvent` на устройстве. Невидимый текст
   prompt-поля исправлен в §5d; `reveal` `Export logs` на эмуляторе доходит до
-  RuntimeManager через `OpenURI` (§5e), а на T1 intentresolver/файловый
-  менеджер установлены, но открытие каталога завершается ошибкой
-  `inode/directory` (§5h); перенос кнопок no-server проверен host-снимком
-  360×800 и в live-диалоге эмулятора 2026-12-20.
+  RuntimeManager через `OpenURI` (§5e), а на T1 2026-12-21 открывает
+  `~/Downloads` в файловом менеджере через `openDirectory` (§5q; ранее была
+  ошибка `inode/directory`, §5h); перенос кнопок no-server проверен
+  host-снимком 360×800 и в live-диалоге эмулятора 2026-12-20.
 - Реальные триггеры: `ElementShader` проверен плагином, `SlugText`
   воспроизведён и закрыт CPU-only фоллбэком (2026-12-20, §5e);
   `NativeSurface` воспроизведён в переходном `render_tier=None`
@@ -1957,10 +2089,11 @@ Rune-зависимости; `opencode-cli` версии 2.6.6 скачан `fet
   `6a3472cc…` (позже F8 — `dd132fe741…`, §5l) в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
-  (F1–F5, F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
+  ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
+  (F1–F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
   `cec2f02444` влит merge-коммитом `dd132fe741` + safe area
-  `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44`; запушена в
+  `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44` +
+  `openDirectory`-URI `f3b348d6b6`; запушена в
   `origin`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
