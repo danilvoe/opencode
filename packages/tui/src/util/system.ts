@@ -1,6 +1,9 @@
 import { release } from "node:os"
+import { currentAuroraOsDescription } from "@opencode/util/aurora/describe"
 
 export function describeOS() {
+  const aurora = currentAuroraOsDescription()
+  if (aurora) return aurora
   const name =
     process.platform === "darwin"
       ? "macOS"

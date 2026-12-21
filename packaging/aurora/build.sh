@@ -30,6 +30,16 @@
 # Сборка идёт в target-cross-aarch64 / target-cross-armv7hl (можно вынести
 # AURORA_DESKTOP_TARGET_DIR), отдельно от нативного target/.
 #
+# Встроенный opencode-cli (x86_64/aarch64) по умолчанию собирается из
+# локального форка: build.sh вызывает build-cli.sh (требуется Bun 1.4.4 из
+# packageManager корневого package.json; путь к бинарю можно задать BUN_BIN),
+# который выполняет bun install --frozen-lockfile в opencode/ и
+# `bun run script/build.ts --skip-web-ui` (headless CLI без встроенного web UI
+# для внешнего браузера) для linux-x64-baseline/linux-arm64. Кэш в
+# .aurora-build/opencode-cli-<arch> привязан к версии и состоянию исходников
+# (git rev + dirty). AURORA_CLI_DIR имеет высший приоритет, AURORA_CLI_FETCH=1
+# включает явную загрузку официального CLI вместо локальной сборки.
+#
 # Переменные:
 #   AURORA_DEVICE  устройство для audb (по умолчанию emulator; например mvk/phone)
 #   PSDK_DIR       Platform SDK (по умолчанию $HOME/AuroraPlatformSDK/sdks/aurora_psdk)
@@ -51,7 +61,15 @@
 #                   (по умолчанию из opencode/packages/cli/package.json);
 #                   override допустим только равный версии продукта (Version RPM)
 #   AURORA_CLI_DIR  готовый каталог с opencode-cli/opencode-cli.version
-#                   (опционально; по умолчанию $AURORA_BUILD_DIR/opencode-cli-<arch>)
+#                   (опционально, высший приоритет; по умолчанию CLI собирается
+#                   локально из форка через build-cli.sh в
+#                   $AURORA_BUILD_DIR/opencode-cli-<arch>)
+#   AURORA_CLI_FETCH=1  явно скачать официальный opencode-cli через
+#                   packages/desktop/scripts/fetch-cli.mjs (нужны node 18+ и npm)
+#                   вместо локальной сборки; по умолчанию молчаливой подмены на
+#                   официальный бинарник нет
+#   BUN_BIN         путь к бинарю Bun 1.4.4, если его нет в PATH (для локальной
+#                   сборки CLI x86_64/aarch64 через build-cli.sh)
 #   AURORA_GHOSTTY_CACHE_DIR  кэш Zig/Ghostty для cross-сборки (aarch64/armv7hl)
 #                   (по умолчанию $HOME/.cache/seer/ghostty-vt)
 #   AURORA_AARCH64_CROSS_IMAGE  Docker-образ cross для aarch64
@@ -405,22 +423,33 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
         fi
     fi
     if [ "$cli_ready" = "0" ]; then
-        cli_cached_version=""
-        if [ -f "$cli_default_dir/opencode-cli.version" ]; then
-            cli_cached_version="$(tr -d '[:space:]' < "$cli_default_dir/opencode-cli.version")"
-        fi
-        if [ -s "$cli_default_dir/opencode-cli" ] && [ -x "$cli_default_dir/opencode-cli" ] && [ "$cli_cached_version" = "$AURORA_CLI_VERSION" ]; then
+        if [ "${AURORA_CLI_FETCH:-0}" = "1" ]; then
+            cli_cached_version=""
+            if [ -f "$cli_default_dir/opencode-cli.version" ]; then
+                cli_cached_version="$(tr -d '[:space:]' < "$cli_default_dir/opencode-cli.version")"
+            fi
+            # Кэш fetch-режима — только версионный: артефакт без opencode-cli.source,
+            # чтобы не путать его с локальной сборкой по состоянию исходников.
+            if [ -s "$cli_default_dir/opencode-cli" ] && [ -x "$cli_default_dir/opencode-cli" ] && [ "$cli_cached_version" = "$AURORA_CLI_VERSION" ] && [ ! -f "$cli_default_dir/opencode-cli.source" ]; then
+                cli_dir="$cli_default_dir"
+                cli_ready=1
+                echo "==> opencode-cli: AURORA_CLI_FETCH=1, кэш $cli_dir уже содержит $AURORA_CLI_VERSION"
+            else
+                command -v node >/dev/null || die "node не найден в PATH: нужен для scripts/fetch-cli.mjs (AURORA_CLI_FETCH=1, версия CLI $AURORA_CLI_VERSION); отключите AURORA_CLI_FETCH, положите готовый opencode-cli в AURORA_CLI_DIR или установите Bun 1.4.4 для локальной сборки"
+                [ -f "$DESKTOP_DIR/scripts/fetch-cli.mjs" ] || die "не найден $DESKTOP_DIR/scripts/fetch-cli.mjs"
+                echo "==> opencode-cli: AURORA_CLI_FETCH=1 — загрузка официального $AURORA_CLI_VERSION в $cli_default_dir"
+                node "$DESKTOP_DIR/scripts/fetch-cli.mjs" --target "$CLI_TARGET" --dest "$cli_default_dir" --version "$AURORA_CLI_VERSION" || die "не удалось получить opencode-cli версии $AURORA_CLI_VERSION (fetch-cli.mjs, $CLI_TARGET)"
+                rm -f "$cli_default_dir/opencode-cli.source"
+                cli_dir="$cli_default_dir"
+            fi
+        else
+            [ -x "$ROOT/build-cli.sh" ] || die "не найден исполняемый $ROOT/build-cli.sh для локальной сборки opencode-cli (либо задайте AURORA_CLI_DIR или AURORA_CLI_FETCH=1)"
+            echo "==> opencode-cli: локальная сборка из форка ($ARCH → $cli_default_dir)"
+            if ! "$ROOT/build-cli.sh" "$ARCH" "$cli_default_dir"; then
+                die "не удалось собрать opencode-cli $AURORA_CLI_VERSION локально ($ARCH): требуется Bun 1.4.4 (установите Bun или задайте BUN_BIN), сеть для bun install и binutils; либо задайте AURORA_CLI_DIR=<готовый каталог с opencode-cli/opencode-cli.version>, либо включите явную загрузку официального CLI AURORA_CLI_FETCH=1 (node 18+ и npm)"
+            fi
             cli_dir="$cli_default_dir"
-            cli_ready=1
-            echo "==> opencode-cli: кэш $cli_dir уже содержит $AURORA_CLI_VERSION"
         fi
-    fi
-    if [ "$cli_ready" = "0" ]; then
-        command -v node >/dev/null || die "node не найден в PATH: нужен для scripts/fetch-cli.mjs (версия CLI $AURORA_CLI_VERSION); положите готовый opencode-cli в AURORA_CLI_DIR или $cli_default_dir"
-        [ -f "$DESKTOP_DIR/scripts/fetch-cli.mjs" ] || die "не найден $DESKTOP_DIR/scripts/fetch-cli.mjs"
-        echo "==> opencode-cli: загрузка $AURORA_CLI_VERSION в $cli_default_dir"
-        node "$DESKTOP_DIR/scripts/fetch-cli.mjs" --target "$CLI_TARGET" --dest "$cli_default_dir" --version "$AURORA_CLI_VERSION" || die "не удалось получить opencode-cli версии $AURORA_CLI_VERSION (fetch-cli.mjs, $CLI_TARGET)"
-        cli_dir="$cli_default_dir"
     fi
     [ -s "$cli_dir/opencode-cli" ] || die "opencode-cli пуст или отсутствует: $cli_dir/opencode-cli"
     [ -x "$cli_dir/opencode-cli" ] || die "opencode-cli не исполняемый: $cli_dir/opencode-cli"
@@ -435,7 +464,7 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
             *) die "opencode-cli --version: ожидается 'opencode v$AURORA_CLI_VERSION', получено: $cli_ver_out" ;;
         esac
     else
-        echo "==> opencode-cli: $ARCH — запуск на хосте невозможен; ELF/GLIBC проверены, версия бинарника не проверена запуском (AURORA_CLI_VERSION=$AURORA_CLI_VERSION из version-файла/fetch-cli)"
+        echo "==> opencode-cli: $ARCH — запуск на хосте невозможен; ELF/GLIBC проверены, версия бинарника не проверена запуском (AURORA_CLI_VERSION=$AURORA_CLI_VERSION из version-файла/build-cli/fetch-cli)"
     fi
     echo "==> opencode-cli: $CLI_BIN ($(stat -c%s "$CLI_BIN") байт, версия $AURORA_CLI_VERSION)"
     if [ "$ARCH" = "aarch64" ]; then

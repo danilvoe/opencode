@@ -6,12 +6,14 @@ import { Updater } from "../../services/updater"
 import { handlePromptErrors } from "../../ui/prompt"
 import { OPENCODE_VERSION } from "../../version"
 import { stripVTControlCharacters } from "node:util"
+import { auroraUpdateBlocked, runningOnAurora } from "../../aurora/updater"
 
 export default Runtime.handler(
   Commands.commands.upgrade,
   Effect.fn("cli.upgrade")(
     function* (input) {
       intro("Upgrade")
+      if (runningOnAurora()) return yield* Effect.fail(auroraUpdateBlocked())
       const updater = yield* Updater.Service
       const method = Option.getOrUndefined(input.method) ?? (yield* updater.method())
       if (!method)

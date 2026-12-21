@@ -10,11 +10,13 @@ import { RetainedImage } from "../../services/retained-image"
 import { Updater } from "../../services/updater"
 import { handlePromptErrors, prompt, requireInteractive } from "../../ui/prompt"
 import { errorMessage } from "../../util/error"
+import { auroraUninstallBlocked, runningOnAurora } from "../../aurora/updater"
 
 export default Runtime.handler(
   Commands.commands.uninstall,
   Effect.fn("cli.uninstall")(function* (input) {
     intro("Uninstall OpenCode")
+    if (runningOnAurora()) return yield* Effect.fail(auroraUninstallBlocked())
     const fs = yield* FileSystem.FileSystem
     const global = yield* Global.Service
     const updater = yield* Updater.Service

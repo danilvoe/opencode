@@ -28,7 +28,9 @@
   тот же реальный `opencode-desktop` через `cross` и образ
   `opencode-aurora-aarch64` (`Cross.toml`, `Dockerfile.aarch64`, Ubuntu 22.04 +
   GCC 12 aarch64, glibc 2.35), встроенный `opencode-cli` 2.6.6 для
-  `linux-arm64` (`fetch-cli.mjs --target linux-arm64`); на устройстве
+  `linux-arm64` (по умолчанию собирается из локального форка через
+  `build-cli.sh`; официальный бинарник — только явно `AURORA_CLI_FETCH=1`);
+  на устройстве
   `$HOME`/app data смонтированы `noexec` + IMA appraisal, поэтому
   `sidecar/cli/` на Авроре запускает подписанный bundled CLI из
   `/opt/app/.../libexec` напрямую без staged-копии (проверено на T1, см.
@@ -52,11 +54,12 @@ T1 — [`docs/aurora-desktop.md`](../../docs/aurora-desktop.md).
 ```
 packaging/aurora/
   build.sh                                сборка бинарника → RPM (PSDK) → подпись → валидация → (audb)
+  build-cli.sh                            локальная сборка opencode-cli из форка (Bun 1.4.4, кэш по версии+исходникам)
   README.md                               этот файл
   Cross.toml, Dockerfile.aarch64          cross-сборка opencode-desktop для aarch64 (образ opencode-aurora-aarch64)
   Dockerfile.armv7hl                      cross-сборка opencode-desktop для armv7hl (образ opencode-aurora-armv7hl)
   Dockerfile.ssh                          сборка встроенного OpenSSH 9.9p2 ssh (образ opencode-aurora-ssh-<arch>)
-  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-3
+  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-4
   rpm/ru.lifeteo.opencode.desktop         .desktop приложения
   rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
   .aurora-build/                          генерируется при сборке x86_64/aarch64/armv7hl (в git не коммитится)
@@ -78,7 +81,7 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 
 Версионирование RPM: `Version` в spec — продуктовая версия апстрима из
 `opencode/package.json` (сейчас `2.6.6`), `Release` — вручную задаваемый номер
-сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `2`): на новую
+сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `4`): на новую
 сборку он увеличивается на 1, при смене `Version` сбрасывается в `1`.
 `build.sh` читает `Version`/`Release` из spec, сверяет `Version` с
 `opencode/package.json` (а для x86_64/aarch64 также с
@@ -131,12 +134,19 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
   `aarch64-linux-gnu-gcc-12` (обход `link-order-linux.sh`, который в
   контейнере брал бы хостовый `cc`). Холодная сборка 2026-12-20 — 4 мин 53 с
   (16 CPU, `-j12`).
-- Для `x86_64` и `aarch64` также нужен `node` (18+) и доступ к npm для
-  `packages/desktop/scripts/fetch-cli.mjs` (или готовый каталог в
-  `AURORA_CLI_DIR`; кэш `opencode-cli-<arch>`); в RPM попадает
-  `opencode-cli` 2.6.6 (x86_64 ~270 МБ, aarch64 ~263 МБ, Bun single-file) и
-  файл версии. Хостовый `strip` (binutils 2.41) не понимает AArch64 — для aarch64
-  десктоп стрипается `aarch64-linux-gnu-strip` из образа; CLI не стрипается.
+- Для `x86_64` и `aarch64` встроенный `opencode-cli` 2.6.6 (x86_64 ~270 МБ,
+  aarch64 ~263 МБ, Bun single-file) по умолчанию собирается локально из
+  исходников форка: нужен **Bun 1.4.4** (`packageManager` корневого
+  `package.json`; путь к бинарю можно задать `BUN_BIN`) и доступ в сеть для
+  первой `bun install --frozen-lockfile` в `opencode/` (lockfile не меняется).
+  `build.sh` вызывает `build-cli.sh <arch> .aurora-build/opencode-cli-<arch>`
+  (кэш по версии и состоянию исходников). Исключения: готовый каталог в
+  `AURORA_CLI_DIR` (высший приоритет) или явная загрузка официального
+  бинарника `AURORA_CLI_FETCH=1` (тогда нужны `node` 18+ и доступ к npm для
+  `packages/desktop/scripts/fetch-cli.mjs`, версионный кэш в том же каталоге).
+  В RPM попадают `opencode-cli` и файл версии. Хостовый `strip` (binutils 2.41)
+  не понимает AArch64 — для aarch64 десктоп стрипается
+  `aarch64-linux-gnu-strip` из образа; CLI не стрипается.
 - Для `armv7hl`: `cross` 0.2.5+, Docker и rustup-target
   `armv7-unknown-linux-gnueabihf` для тулчейна `1.99.1`
   (`rustup target add armv7-unknown-linux-gnueabihf --toolchain 1.99.1`);
@@ -160,6 +170,54 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 - Для установки/запуска: `audb` (`cargo install audb-client --version 0.4.2 --locked`),
   выбранное устройство (`AURORA_DEVICE`, по умолчанию `emulator`, для планшета
   `mvk` или адрес в конфиге `audb`).
+
+## Локальная сборка `opencode-cli`
+
+`build-cli.sh <x86_64|aarch64> <dest-dir>` собирает headless CLI из текущих
+исходников форка (работает из любого cwd, корень `opencode/` определяет от
+своего пути) и вызывается `build.sh` для `x86_64`/`aarch64`:
+
+```sh
+./packaging/aurora/build-cli.sh x86_64 /tmp/opencode-cli-x64
+./packaging/aurora/build-cli.sh aarch64 /tmp/opencode-cli-arm64
+```
+
+- Перед сборкой проверяет `bun --version` = `1.4.4` (версия из
+  `packageManager` корневого `package.json`; при необходимости
+  `BUN_BIN=/путь/к/bun`), выполняет `bun install --frozen-lockfile` в
+  `opencode/` (lockfile не меняется; первая установка требует сеть), затем в
+  `packages/cli` запускает с `OPENCODE_VERSION=<версия из opencode/package.json>`,
+  `OPENCODE_CHANNEL=latest` и `OPENCODE_TARGET=linux-x64-baseline` (x86_64)
+  или `linux-arm64` (aarch64): `bun run script/build.ts --skip-web-ui`.
+- Ожидаемый артефакт:
+  `packages/cli/dist/cli-linux-x64-baseline/bin/opencode` или
+  `packages/cli/dist/cli-linux-arm64/bin/opencode`; результат кладётся в
+  `<dest-dir>/opencode-cli` (0755), `<dest-dir>/opencode-cli.version` и
+  `<dest-dir>/opencode-cli.source` (ключ состояния: версия, архитектура,
+  target, `git rev HEAD`, dirty-признак и sha256 diff/неотслеживаемых файлов).
+- Кэш: если в `<dest-dir>` уже есть непустой исполняемый `opencode-cli`,
+  `opencode-cli.version` совпадает с версией, а `opencode-cli.source` равен
+  текущему ключу — сборка пропускается (`cache hit`). Любая правка исходников,
+  даже без коммита, меняет dirty-хеш и вызывает пересборку; при ошибке
+  имеющийся `<dest-dir>` не затирается (копирование атомарное через временные
+  файлы после успешной проверки артефакта).
+- Проверки результата: ELF64 нужной архитектуры (`readelf -h`, для aarch64 —
+  интерпретатор `/lib/ld-linux-aarch64.so.1`), `GLIBC <= 2.38`
+  (`readelf --version-info`), для x86_64 — запуск `<binary> --version` и
+  проверка `opencode v<версия>`. Для aarch64 запуск на x86_64-хосте
+  невозможен: ELF/GLIBC проверяются, версия берётся из `OPENCODE_VERSION`.
+- `--skip-web-ui` даёт **headless CLI без встроенного web UI** для внешнего
+  браузера; локальному серверу Rune-десктопа web UI не нужен.
+- `build.sh` по умолчанию использует `build-cli.sh` (кэш в
+  `.aurora-build/opencode-cli-<arch>`); `AURORA_CLI_DIR` — готовый каталог с
+  `opencode-cli`/`opencode-cli.version` (высший приоритет, без пересборки);
+  `AURORA_CLI_FETCH=1` — явный режим загрузки официального CLI через
+  `packages/desktop/scripts/fetch-cli.mjs` (с версионным кэшем в том же
+  каталоге; артефакт fetch не содержит `opencode-cli.source` и не смешивается
+  с локальным кэшем по состоянию исходников). Без явного `AURORA_CLI_FETCH=1`
+  молчаливой подмены на официальный бинарник нет: если локальная сборка
+  невозможна (например, нет Bun 1.4.4), `build.sh` завершается ошибкой с
+  подсказкой про `BUN_BIN`/`AURORA_CLI_DIR`/`AURORA_CLI_FETCH=1`.
 
 ## Сборка
 
@@ -206,6 +264,12 @@ cd packaging/aurora
      `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes, `--config <config>`);
      артефакт — `<target>/armv7-unknown-linux-gnueabihf/release-quick/opencode-desktop`.
 3. Копирует бинарник в `packaging/aurora/bin/<arch>/ru.lifeteo.opencode`.
+3a. Для `x86_64`/`aarch64` получает `opencode-cli` 2.6.6: `AURORA_CLI_DIR`
+   (высший приоритет) → `AURORA_CLI_FETCH=1` (официальный `fetch-cli.mjs`,
+   версионный кэш) → по умолчанию `build-cli.sh "$ARCH"
+   "$AURORA_BUILD_DIR/opencode-cli-$ARCH"` (локальная сборка из форка, кэш по
+   версии + состоянию исходников); копирует его в
+   `bin/<arch>/opencode-cli`, а версию — в `bin/<arch>/opencode-cli.version`.
 4. Проверяет ELF: `file`, `readelf -d` (`NEEDED`), `readelf --version-info`
    (максимум `GLIBC_*` ≤ 2.38, `GLIBCXX_*` ≤ 3.4.30 — если `GLIBCXX`
    вообще требуется), экспорт символа `main`; для `armv7hl` дополнительно
@@ -225,7 +289,7 @@ cd packaging/aurora
 5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
    `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
    `--target "$ARCH"`:
-   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-3.<arch>.rpm`.
+   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-4.<arch>.rpm`.
    Для всех архитектур `__strip` заменён на `/bin/true` (десктоп уже stripped
    выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
@@ -250,7 +314,9 @@ cd packaging/aurora
 | `AURORA_RUNE_FORK_REV` | `f3b348d6…` | закреплённая ревизия ветки `aurora` форка Rune |
 | `AURORA_SSH_REBUILD` | `0` | пересобрать Docker-образ встроенного `ssh` `opencode-aurora-ssh-<arch>` (`Dockerfile.ssh`), даже если он есть и новее Dockerfile |
 | `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.6`) | версия встраиваемого `opencode-cli` (x86_64/aarch64); override допустим только равный версии продукта/`Version` RPM, иначе сборка останавливается |
-| `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
+| `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально, высший приоритет; иначе локальная сборка из форка через `build-cli.sh`, либо `AURORA_CLI_FETCH=1`) |
+| `AURORA_CLI_FETCH` | `0` | `=1` — явно скачать официальный `opencode-cli` через `packages/desktop/scripts/fetch-cli.mjs` (нужны `node` 18+ и npm) вместо локальной сборки; действует версионный кэш каталога |
+| `BUN_BIN` | `bun` из `PATH` | путь к бинарю Bun 1.4.4 для локальной сборки `opencode-cli` (`build-cli.sh`); каталог бинаря добавляется в `PATH` |
 | `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64/armv7hl `cross` (монтируется в контейнер) |
 | `AURORA_AARCH64_CROSS_IMAGE` | `opencode-aurora-aarch64` | Docker-образ `cross` для aarch64 (из `Dockerfile.aarch64`) |
 | `AURORA_ARMV7HL_CROSS_IMAGE` | `opencode-aurora-armv7hl` | Docker-образ `cross` для armv7hl (из `Dockerfile.armv7hl`) |
@@ -293,7 +359,7 @@ AURORA_SIGN=0 AURORA_VALIDATE=0 ./build.sh
 ## Установка, запуск и проверка в эмуляторе
 
 ```sh
-audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-3.x86_64.rpm
+audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-4.x86_64.rpm
 audb --device emulator app launch ru.lifeteo.opencode
 audb --device emulator logs -n 200      # stderr/stdout приложения в journald
 # или живой хвост по root SSH: ssh -p 2223 -i ~/AuroraOS/vmshare/ssh/private_keys/sdk root@localhost 'journalctl -f'
@@ -337,7 +403,7 @@ Askpass-диалогов host key/пароля. `OpenURI` каталогов (в
 историческому `opencode/aurora`.
 
 Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<version>-<release>/`
-(например, `2.6.6-3`);
+(например, `2.6.6-4`);
 `rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
 (лончер/сплэш), а не только через `audb`.
 

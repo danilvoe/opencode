@@ -11,6 +11,7 @@ import { Config } from "../config.js"
 import { Environment } from "../environment/index.js"
 import { Flag } from "../flag.js"
 import { Global } from "@opencode/util/global"
+import { currentAuroraOsDescription } from "@opencode/util/aurora/describe"
 import os from "os"
 import opencodeContent from "./skill/opencode.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
@@ -68,6 +69,9 @@ const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDia
   // Under emulation on Windows ARM64, os.arch() reads x64 but PROCESSOR_IDENTIFIER still names the ARM host.
   const emulated =
     process.platform === "win32" && os.arch() === "x64" && process.env.PROCESSOR_IDENTIFIER?.startsWith("ARM")
+  const osDescription =
+    currentAuroraOsDescription() ??
+    `${os.type()} ${os.release()} (${os.platform()} ${os.arch()}${emulated ? ", emulated on ARM64" : ""})`
   return [
     ReportContent,
     "",
@@ -77,7 +81,7 @@ const reportContentWithDiagnostics = Effect.fn("SkillPlugin.reportContentWithDia
     "",
     `- opencode version: ${app.version}`,
     `- install/channel: ${app.channel}`,
-    `- OS: ${os.type()} ${os.release()} (${os.platform()} ${os.arch()}${emulated ? ", emulated on ARM64" : ""})`,
+    `- OS: ${osDescription}`,
     `- Terminal: ${terminal()}`,
     `- Shell: ${shell()}`,
     `- Active plugins: ${plugins.length === 0 ? "None found in config" : plugins.join(", ")}`,

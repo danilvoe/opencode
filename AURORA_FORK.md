@@ -14,7 +14,18 @@
 merge-коммитом; предыдущая база — dev-снимок `c2a9b72cb3` (`2.6.3` + 221
 коммит в `dev`, см. `AURORA_HISTORY.md`).
 
-Обновлено: 2026-12-21 (Release 3: About показывает версию desktop-сборки с
+Обновлено: 2026-12-21 (F10 — платформа локального сервера на ОС Аврора).
+Локальный `opencode-cli` определяет Аврору по `/etc/os-release`
+(`ID=auroraos`), сообщает подробное описание ОС в `<env>`/shell/skill/TUI/
+GitLab User-Agent, открывает URL/пути через `OpenURI` (D-Bus RuntimeManager
+собственным Unix-сокет-транспортом), блокирует self-update/upgrade/uninstall
+(APM/RPM `ru.lifeteo.opencode`) и собирается в RPM из локального форка
+(`build-cli.sh`, кэш по версии+git rev+dirty, `Release: 4`). Проверено:
+Compiled/Tested host, RPM x86_64/aarch64 собраны/подписаны/провалидированы,
+Device TrustPhone T1 (Aurora 5.2.2.140) — подробный `Platform: Aurora ...`,
+`/api/info` 200, `upgrade`/`upgrade --method curl`/`uninstall` заблокированы;
+подробности — `docs/aurora-local-server-platform.md` и `AURORA_HISTORY.md`.
+Ранее: 2026-12-21 (Release 3: About показывает версию desktop-сборки с
 номером сборки порта `2.6.6-3` — `build.sh` экспортирует
 `OPENCODE_RUNE_VERSION=$PRODUCT_VERSION` и
 `OPENCODE_RUNE_BUILD_NUMBER=$RPM_RELEASE` (обе прокинуты в `Cross.toml`),
@@ -129,6 +140,25 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `apps/desktop/src/shell/perf/scenes.rs` | `FastPathsSeed::report`: seeded-литералы `FastPathsReport` в `Gpu`/`CpuOnly` используют `..FastPathsReport::default()` вместо явных `None`-полей — совместимо с новым полем `spatial` в Rune `cec2f02444` (F8), `v2.6.6` (`spatial: None` в апстриме эквивалентно `Default`) и со старым апстрим-пином `e0f37acc`; значения сцен не меняются. | появилось — 2026-12-21 (F8, Compiled: `cargo check -p opencode-desktop` с config-патчем форка); сверено при merge `v2.6.6` |
 | `apps/desktop/build.rs`, `apps/desktop/src/surfaces/updater.rs` | `build.rs` отслеживает `OPENCODE_RUNE_BUILD_NUMBER`; `updater::build_number()` возвращает непустое значение env сборки порта (иначе `None`). | появилось — 2026-12-21 (Compiled + guardrails; RPM/Emulator + Device T1) |
 | `apps/desktop/src/dialogs/settings/split.rs`, `features/settings/src/host/dto.rs`, `features/settings/src/pages/about.rs`, `features/settings/src/shell.rs`, `crates/opencode-i18n/locales/rune/{en,ru}.json` | `AboutInfo` получил `build_number` и `aurora_fork` (заполняются из `updater::build_number()` и `dirs::running_on_aurora()`); About показывает `Версия {version}-{build_number}` (`2.6.6-3`), а только на Авроре — центрированную строку «Неофициальный форк для ОС Аврора — неофициальная сборка от https://opencode.ai/» (EN-аналог); hash страницы About учитывает новые поля; ключ `rune.settings.about.auroraFork` в rune-локалях. Обычный Linux/Windows/macOS/wasm строку не показывают. | появилось — 2026-12-21 (Compiled + guardrails; Emulator x86_64 + Device T1: `Версия 2.6.6-3`, строка видна) |
+| `packaging/aurora/{build-cli.sh,build.sh,README.md}`, `packaging/aurora/rpm/ru.lifeteo.opencode.spec` (F10) | `build-cli.sh <x86_64\|aarch64> <dest-dir>` собирает headless CLI из локального форка (`bun install --frozen-lockfile`, `OPENCODE_VERSION` из `opencode/package.json`, `OPENCODE_CHANNEL=latest`, `OPENCODE_TARGET=linux-x64-baseline/linux-arm64`, `bun run script/build.ts --skip-web-ui`), проверяет Bun 1.4.4/ELF/GLIBC/`--version` и атомарно пишет `opencode-cli`, `.version`, `.source` (ключ: версия+arch+target+git rev+dirty-sha256 diff/untracked); кэш проверяется до требования Bun. `build.sh` по умолчанию использует `build-cli.sh`, сохраняет `AURORA_CLI_DIR` и явный `AURORA_CLI_FETCH=1` (официальный `fetch-cli.mjs`, версионный кэш); `Release: 4`; README описывает локальную сборку, `BUN_BIN`/`AURORA_CLI_FETCH`, headless `--skip-web-ui` и обновлённые примеры. | появилось — 2026-12-21 (Compiled: `bash -n`; Docker/Python не требовались; RPM x86_64/aarch64 собраны/подписаны/провалидированы, CLI x86_64/aarch64 собраны с `opencode v2.6.6`, cache hit проверен; Device T1 — установленный CLI из локальной сборки) |
+
+### TS-слой локального сервера (F10, 2026-12-21)
+
+Новые аврорские модули и минимальные guarded-вставки; вне Linux+`ID=auroraos`
+поведение не меняется (workerd получает `#aurora-host`-заглушку без `node:fs`):
+
+| Путь | Назначение | Статус |
+|---|---|---|
+| `packages/util/src/aurora/{os-release.ts,platform.ts,host.node.ts,host.workerd.ts}`, `packages/util/package.json` (`imports.#aurora-host`) | Чистый парсер `/etc/os-release` (кавычки/экранирование/комментарии); `runningOnAurora()` — ленивый кэш, только Linux читает `/etc/os-release` и проверяет `ID=auroraos`; workerd-вариант всегда `false` без `node:fs`; `host.node.ts` читает файл и `os.release()`. | появилось — 2026-12-21 (Tested host: `os-release.test.ts`; Device T1) |
+| `packages/util/src/aurora/describe.ts` | `describeAuroraOS(content, arch, kernelRelease)` — подробная строка `PRETTY_NAME [ID=auroraos; VERSION_ID=…; AURORA_BUILD=…; AURORA_FLAVOUR=…; linux <arch>; kernel <release>]` (не-Аврора → `undefined`), `currentAuroraOsDescription()` с ленивым кэшем, `describePlatform()` (`process.platform` вне Авроры), `linuxArchitecture()` (`x64→x86_64`, `arm64→aarch64`, `ia32→i686`). | появилось — 2026-12-21 (Tested host; Device T1: `linux aarch64`) |
+| `packages/util/src/aurora/{dbus.ts,uri.ts}` | Минимальный D-Bus-клиент без зависимостей/FFI: адрес сессионной шины (`unix:path`/`abstract`, percent-unescape, fallback XDG/`/run/user/<uid>/bus`), SASL `EXTERNAL` (fallback `AUTH EXTERNAL`/`DATA`), little-endian `InvokeIntent` `sa{sv}a{sv}` в `ru.omp.RuntimeManager` `/ru/omp/RuntimeManager/Intents1` `ru.omp.RuntimeManager.Intents1` с телом `("OpenURI", {}, {"uri": …})`, ожидание `METHOD_RETURN`/`ERROR` и таймаут 30 c. URI: percent-encoding как в Rune, файл — `file://`, каталог — `aurora-ru.omp.filemanager:openDirectory?…`, отклонение пустого/относительного/NUL пути. | появилось — 2026-12-21 (Tested host: `dbus.test.ts` на реальном Unix-сокете + `uri.test.ts`; Device T1 — D-Bus-слой не воспроизведён end-to-end) |
+| `packages/util/src/open.ts` | `openUrl`/`openPath` (сигнатуры сохранены): на Авроре динамически загружают `dbus`/`uri`, вызывают `OpenURI`, при ошибке — best-effort fallback на пакет `open`; вне Авроры прежний путь; проверка http/https остаётся до ветки Авроры. | появилось — 2026-12-21 (Tested host: `open.test.ts`) |
+| `packages/core/src/instructions/builtins.ts` | В `<env>` поле `Platform:` использует `describePlatform()`; на обычном Linux остаётся `linux`, на Авроре — подробная строка. | появилось — 2026-12-21 (Tested host: `builtins.test.ts`; Device T1: `Platform: Aurora 5.2.2.140…`) |
+| `packages/core/src/tool/plugin/shell.ts` | Описание shell-тула лениво подставляет `currentAuroraOsDescription() ?? OS` (`Commands run on Aurora … using <shell>`), иначе прежние macOS/Windows/Linux. | появилось — 2026-12-21 (Tested host) |
+| `packages/core/src/plugin/skill.ts` | Диагностика `- OS:` в report-скилле на Авроре — подробная строка, иначе прежний формат `os.type()/release/platform/arch`. | появилось — 2026-12-21 (Tested host) |
+| `packages/core/src/plugin/provider/gitlab.ts` | В `User-Agent` фрагмент ОС на Авроре — `Aurora` вместо `os.platform()`; остальной формат не меняется. | появилось — 2026-12-21 (Tested host) |
+| `packages/tui/src/util/system.ts`, `packages/tui/test/util/system.test.ts` | `describeOS()` на Авроре возвращает `currentAuroraOsDescription()`, иначе прежний формат; тест проверяет оба случая без моков. | появилось — 2026-12-21 (Tested host: `bun test`, 1 pass) |
+| `packages/cli/src/aurora/updater.ts` (+ `updater.test.ts`), `packages/cli/src/services/updater.ts`, `packages/cli/src/commands/handlers/{upgrade.ts,uninstall.ts}` | На Авроре `Updater.Service`: `inspect` → `update check skipped` (`reason: "aurora-package"`), `check` → `unavailable`, `method`/`removal` → `undefined`, `latest`/`managed`/`upgrade`/`install`/`apply` → ошибка; `upgrade` handler (включая `--method curl`) и `uninstall` handler (до чтения файлов/кэша, даже с `--force`) рано возвращают ошибку с направлением на APM/RPM `ru.lifeteo.opencode`. Вне Авроры ветки не срабатывают. | появилось — 2026-12-21 (Tested host: 65 pass/5 skip; Device T1: `upgrade`, `upgrade --method curl`, `uninstall --dry-run` → код 1 и сообщение; self-download/удаление не выполнялись) |
 
 Ограничение правки: `controls(false)` действует для окон, создаваемых через
 `rune_app` (главное окно, новое окно, popped-out Settings, экран подключения).

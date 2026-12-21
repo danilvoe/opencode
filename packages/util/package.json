@@ -29,6 +29,10 @@
       "bun": "./src/runtime/import.bun.ts",
       "node": "./src/runtime/import.node.ts",
       "default": "./src/runtime/import.bun.ts"
+    },
+    "#aurora-host": {
+      "workerd": "./src/aurora/host.workerd.ts",
+      "default": "./src/aurora/host.node.ts"
     }
   },
   "scripts": {

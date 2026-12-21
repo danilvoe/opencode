@@ -1,6 +1,15 @@
 # AURORA_PLAN — план портирования OpenCode (Rune) на ОС Аврора
 
 Обновлено: 2026-12-21. Рабочая ветка — `avrora` в `opencode/`.
+**F10 (2026-12-21): платформа локального сервера на ОС Аврора реализована и
+проверена** — Compiled/Tested host, RPM `2.6.6-4` x86_64/aarch64 собраны,
+подписаны и провалидированы, Device TrustPhone T1 (Aurora 5.2.2.140):
+подробный `Platform: Aurora …`, локальный сервер из
+`/opt/app/ru.lifeteo.opencode/2.6.6-4/libexec/opencode-cli`, `/api/info` 200,
+self-update/uninstall заблокированы (эмулятор недоступен, `OpenURI`
+end-to-end на устройстве не воспроизводился); подробности —
+[`docs/aurora-local-server-platform.md`](docs/aurora-local-server-platform.md),
+[`AURORA_HISTORY.md`](AURORA_HISTORY.md).
 Статус: **M0 — done** (MVP Rune на эмуляторе и устройстве); **M1 — выполнен
 в объёме эмулятора x86_64 и TrustPhone T1 (Aurora 5.2.2.140, aarch64)**;
 **F6 (2026-12-20): реальный `opencode-desktop` для armv7hl собран (RPM
@@ -891,23 +900,39 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    dev-снимок `c2a9b72cb3`, `2.6.3` + 221 коммит в `dev` от общего предка
    `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит).
    Подробности — корневой `AGENTS.md` §6, `AURORA_FORK.md`.
-10. **F10 — платформенная осведомлённость локального сервера (план
-    2026-12-21, не реализовано):** локальный `opencode-cli serve --service`
-    должен определять по `/etc/os-release` (`ID=auroraos`), что он работает
-    именно на ОС Аврора, а не на обычном Linux. Полный объём: подробное
-    описание ОС в `<env>` и диагностике (версия/build/flavour, arch/kernel),
-    имя Авроры в описании shell-тула и отчёте, `openUrl`/`openPath` через
-    Aurora `OpenURI` (D-Bus RuntimeManager вместо `xdg-open`), запрет
-    self-update/upgrade/uninstall на Авроре с направлением на APM/RPM.
-    Поскольку `packaging/aurora/build.sh` сейчас скачивает официальный
-    `opencode-cli`, план включает сборку CLI из локального форка для
-    `linux-x64-baseline` и `linux-arm64`, затем сборку/подпись RPM и
-    проверку на эмуляторе (если доступен) и TrustPhone T1.
-    Подробный план, этапы и критерии проверки —
+10. **F10 — платформенная осведомлённость локального сервера (реализовано
+    2026-12-21; Compiled/Tested host, RPM x86_64/aarch64, Device TrustPhone
+    T1):** локальный `opencode-cli serve --service` определяет по
+    `/etc/os-release` (`ID=auroraos`), что он работает именно на ОС Аврора,
+    а не на обычном Linux. Реализован полный объём: подробное описание ОС в
+    `<env>` и диагностике (`PRETTY_NAME` + ID/версия/build/flavour + Linux
+    архитектура `aarch64`/`x86_64` + kernel), имя Авроры/подробная строка в
+    описании shell-тула, отчёте skill и `describeOS()` TUI, `Aurora` в
+    GitLab `User-Agent`; `openUrl`/`openPath` через Aurora `OpenURI`
+    (D-Bus RuntimeManager `InvokeIntent` собственным Unix-сокет-клиентом без
+    `dbus-send`/FFI; файл — `file://`, каталог — `openDirectory`), с
+    fallback на пакет `open`; self-update/`upgrade`/`uninstall` на Авроре
+    заблокированы с сообщением про APM/RPM `ru.lifeteo.opencode`. Добавлены
+    локальные модули `packages/util/src/aurora/*`, `packages/cli/src/aurora/*`
+    и `packaging/aurora/build-cli.sh` (сборка CLI из форка
+    `linux-x64-baseline`/`linux-arm64` с кэшем по версии+git rev+dirty,
+    `AURORA_CLI_DIR`/`AURORA_CLI_FETCH=1`, headless `--skip-web-ui`);
+    `Release` RPM поднят до `4`. Проверено на хосте (`bun run check`,
+    util/core/cli/tui-тесты, review без blocker/major), RPM `2.6.6-4`
+    x86_64/aarch64 собраны/подписаны/провалидированы, установлены на
+    TrustPhone T1 (Aurora 5.2.2.140): `Platform: Aurora 5.2.2.140
+    (Khabarovsk) [...; linux aarch64; kernel 4.14.186]`, `/api/info` 200,
+    `upgrade`/`upgrade --method curl`/`uninstall` сообщают про APM/RPM.
+    Эмулятор x86_64 был недоступен (`audb` broken pipe) — x86_64 RPM
+    проверен сборкой/подписью/валидацией на хосте, не установкой.
+    `OpenURI` на устройстве не воспроизведён end-to-end (нужен
+    провайдер/TTY), проверен unit-тестом реальных байт D-Bus на хосте.
+    Подробный план и итоги —
     [`docs/aurora-local-server-platform.md`](docs/aurora-local-server-platform.md).
     Отдельно вне обязательного объёма F10: shell-тул в песочнице
     (`--private-bin` скрывает `/bin/sh` и утилиты) и открытие каталога через
-    `OpenURI` (`inode/directory` на T1).
+    `file://` (`inode/directory` на T1; для каталогов используется
+    `openDirectory`).
 
 ## Блокеры/риски
 

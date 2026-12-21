@@ -3094,3 +3094,111 @@ Aurora 5.2.2.140, aarch64).
 удалены; итоговые RPM `ru.lifeteo.opencode-2.6.6-3.{x86_64,aarch64}.rpm`
 оставлены в `packaging/aurora/.rpmbuild/RPMS/`; эмулятор остановлен; ключи и
 сертификаты не печатались.
+
+## 2026-12-21: F10 — платформа локального сервера на ОС Аврора (Compiled/Tested host, RPM x86_64/aarch64, Device TrustPhone T1)
+
+### Реализация
+
+- `packages/util/src/aurora/`: `os-release.ts` (парсер `/etc/os-release`,
+  кавычки/экранирование/комментарии), `platform.ts` + `host.node.ts`/
+  `host.workerd.ts` (`runningOnAurora()` с ленивым кэшем, только Linux,
+  `ID=auroraos`; workerd через `#aurora-host` без `node:fs`), `describe.ts`
+  (подробное описание `PRETTY_NAME [ID=auroraos; VERSION_ID=…;
+  AURORA_BUILD=…; AURORA_FLAVOUR=…; linux <arch>; kernel <release>]`,
+  `currentAuroraOsDescription()`, `describePlatform()`, маппинг
+  `x64→x86_64`/`arm64→aarch64`/`ia32→i686`), `uri.ts` (percent-encoding,
+  `file://` для файла, `aurora-ru.omp.filemanager:openDirectory?…` для
+  каталога), `dbus.ts` (Unix-сокет, SASL `EXTERNAL`, little-endian
+  `InvokeIntent` `sa{sv}a{sv}` `OpenURI` через `ru.omp.RuntimeManager`,
+  разбор `METHOD_RETURN`/`ERROR`, таймаут 30 c), тесты
+  `os-release/describe/uri/dbus.test.ts`.
+- `packages/util/src/open.ts`: `openUrl`/`openPath` на Авроре через
+  `OpenURI` + best-effort fallback на `open`; вне Авроры без изменений.
+- `packages/core`: `instructions/builtins.ts` (`Platform:` через
+  `describePlatform()`), `tool/plugin/shell.ts` (описание shell-тула через
+  подробную строку), `plugin/skill.ts` (`- OS:` подробной строкой),
+  `plugin/provider/gitlab.ts` (`Aurora` в `User-Agent`); `packages/tui/src/util/system.ts`
+  (`describeOS()`) + `packages/tui/test/util/system.test.ts`.
+- `packages/cli/src/aurora/updater.ts` (+ тест), guarded-точки в
+  `services/updater.ts` и ранние guard’ы `commands/handlers/{upgrade.ts,uninstall.ts}`:
+  на Авроре `inspect` пишет `update check skipped`/`reason: "aurora-package"`,
+  `check` → `unavailable`, `method`/`removal` → `undefined`,
+  `latest`/`managed`/`upgrade`/`install`/`apply` → ошибка; `upgrade`
+  (включая `--method curl`) и `uninstall` сразу сообщают про APM/RPM
+  `ru.lifeteo.opencode`, без загрузок/удаления файлов.
+- `packaging/aurora/build-cli.sh` (сборка CLI из форка `--skip-web-ui`,
+  проверка Bun 1.4.4/ELF/GLIBC/`--version`, кэш по версии+git rev+dirty,
+  атомарная запись), `build.sh` (локальный CLI по умолчанию; `AURORA_CLI_DIR`,
+  `AURORA_CLI_FETCH=1`), `rpm/ru.lifeteo.opencode.spec` (`Release: 4`),
+  `README.md`. В `packages/util/package.json` добавлено только
+  `imports.#aurora-host`.
+
+### Проверки host
+
+- `packages/util`: `bun test` (5 файлов) — 23 pass; `bun typecheck` — OK.
+- `packages/core` (`bun run script/test.ts` 5 затронутых файлов) — 167 pass /
+  6 skip (с `env -u BASH_ENV`; без него тест `ripgrep` падает из-за PATH из
+  `~/.bashrc` агентской оболочки); typecheck OK.
+- `packages/cli`: `bun test` (4 файла updater/upgrade) — 65 pass / 5 skip;
+  typecheck OK. `packages/tui`: 1 pass; typecheck OK.
+- Корневой `bun run check` — lint без ошибок, turbo typecheck 35/35.
+- `bash -n packaging/aurora/build.sh packaging/aurora/build-cli.sh` — OK.
+- Независимое ревью: blocker/major нет; исправлены minor (cache hit до
+  проверки Bun; отклонение пустого пути в `auroraOpenPathUri` + тест).
+  Проверка на T1 выявила `linux arm64` вместо `linux aarch64` — добавлен
+  маппинг `process.arch` и тест, CLI/RPM пересобраны.
+
+### Сборка и артефакты
+
+- CLI из локального форка (`build-cli.sh`, `OPENCODE_VERSION=2.6.6`,
+  `OPENCODE_CHANNEL=latest`, `--skip-web-ui`):
+  - x86_64: ELF64 X86-64, GLIBC max 2.17, `opencode v2.6.6`, 250 378 416
+    байт, sha256 `c18810daac0f87afec2cbad2cccc1df816278958de5aea82f346bb06309ef04d`;
+  - aarch64: ELF64 AArch64, `/lib/ld-linux-aarch64.so.1`, GLIBC max 2.17,
+    243 846 136 байт, sha256
+    `9c42d2710a6b8e3655d57957631da81a9997a234fd036610a65e0771f6c006ed`;
+  - повторный запуск — cache hit для обеих архитектур.
+- RPM `2.6.6-4`, оба подписаны test regular (Key ID `1d8521d0…`),
+  `rpm-validator -p regular` — OK (warning пустого rpath):
+  - x86_64: 206 408 095 байт, sha256
+    `f6a90c4ddafc357ff54aeb550aff4102ae37dc604c1ebc15fdf7aa2f57c7cfe7`;
+  - aarch64: 200 811 924 байта, sha256
+    `9f4477b3e55813ecfdbd702df57476a18f4f67e9d591a008020718e4055b8748`.
+- main desktop: x86_64 236 039 808 байт (sha256
+  `15ed6f51848a8e9c6d64593e2a0609344de6145ff6af6ac577bc65f17a02b79b`),
+  aarch64 214 671 664 байта (sha256
+  `9192c08d0bcccfd8c7f43551c73b054638a5c7451c066314f192a549dfe44ad5`).
+
+### Device TrustPhone T1 (Aurora 5.2.2.140, aarch64)
+
+- `audb --device phone package install` aarch64 RPM → `installed: true,
+  verified: true`, `rpm: 2.6.6-4`; sha256 установленных
+  `/opt/app/ru.lifeteo.opencode/2.6.6-4/libexec/opencode-cli` (`9c42d271…`)
+  и `.../bin/ru.lifeteo.opencode` (`9192c08d…`) совпали со сборкой;
+  `opencode-cli --version` → `opencode v2.6.6`.
+- Локальный сервер запущен из
+  `/opt/app/ru.lifeteo.opencode/2.6.6-4/libexec/opencode-cli serve --service`;
+  `/api/info` → HTTP 200 (`version: 2.6.6`, `hostname: TrustPhoneT1`).
+- Новая сессия + `context/raw?includePrompt=true` содержит
+  `Platform: Aurora 5.2.2.140 (Khabarovsk) [ID=auroraos; VERSION_ID=5.2.2.140;
+  AURORA_BUILD=140; AURORA_FLAVOUR=release; linux aarch64; kernel 4.14.186]`;
+  тестовая сессия удалена (`204`).
+- `opencode-cli upgrade`, `opencode-cli upgrade --method curl`,
+  `opencode-cli uninstall --dry-run`: код 1, сообщения про APM/RPM
+  `ru.lifeteo.opencode`, без загрузок/удаления файлов.
+- Примечание: uninstall/install через APM сбрасывает данные приложения и
+  разрешения; для теста `audb permission grant ru.lifeteo.opencode Internet
+  UserDirs --disable-prompt`. Эмулятор x86_64 был недоступен (broken pipe /
+  `audb emulator status` требует emulator) — x86_64 RPM проверен только
+  сборкой/подписью/валидацией на хосте. `OpenURI` на устройстве не
+  воспроизведён end-to-end (нужен провайдер/TTY); на хосте проверены
+  реальные байты D-Bus/URI unit-тестами.
+
+### Очистка
+
+Временные `aurora/target-desktop`, `aurora/target-cross-aarch64`,
+`packaging/aurora/.aurora-build/`, `packaging/aurora/bin/`,
+`packages/cli/dist/`, временные копии RPM/Bun в `/tmp` и логи удалены;
+итоговые RPM `ru.lifeteo.opencode-2.6.6-4.{x86_64,aarch64}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`; приложение на T1 остановлено, устройство
+возвращено на Home; коммит не выполнялся.

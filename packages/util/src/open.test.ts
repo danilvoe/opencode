@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { runningOnAurora } from "./aurora/platform.js"
 import { openUrl } from "./open.js"
 
 describe("openUrl", () => {
@@ -12,5 +13,12 @@ describe("openUrl", () => {
     await expect(openUrl("javascript:alert(1)")).rejects.toThrow("Only http and https links")
     await expect(openUrl("ms-msdt:/id PCWDiagnostic")).rejects.toThrow("Only http and https links")
     await expect(openUrl("\\\\server\\share\\file.html")).rejects.toThrow("Only http and https links")
+  })
+
+  test("keeps the same rejection message on regular Linux hosts", async () => {
+    if (runningOnAurora()) return
+    await expect(openUrl("ftp://example.com/file")).rejects.toThrow(
+      "Only http and https links can be opened in the browser: ftp://example.com/file",
+    )
   })
 })

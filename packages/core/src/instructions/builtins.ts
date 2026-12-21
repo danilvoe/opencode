@@ -1,5 +1,6 @@
 export * as InstructionBuiltIns from "./builtins.js"
 
+import { describePlatform } from "@opencode/util/aurora/describe"
 import { makeLocationNode } from "@opencode/util/effect/app-node"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
 import { Global } from "@opencode/util/global"
@@ -47,7 +48,7 @@ const layer = Layer.effect(
                   directory: location.directory,
                   projectDirectory: location.project.directory,
                   git: location.vcs?.type === "git" ? "yes" : "no",
-                  platform: process.platform,
+                  platform: describePlatform(),
                 }),
               ),
               render: {

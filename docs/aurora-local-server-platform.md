@@ -1,8 +1,11 @@
 # Платформа локального `opencode`-сервера на ОС Аврора: план доработки
 
 Дата плана: 2026-12-21. Рабочая ветка — `avrora` в `opencode/`.
-Статус: **план, реализация ещё не начата**; код не изменён, проверки и сборка
-не запускались.
+Статус: **реализовано и проверено 2026-12-21** (Compiled/Tested host,
+RPM `2.6.6-4` x86_64/aarch64 собраны/подписаны/провалидированы, Device
+TrustPhone T1 / Aurora 5.2.2.140; эмулятор x86_64 недоступен, `OpenURI`
+end-to-end на устройстве не воспроизводился). Итоги и фактические
+результаты — §13; датированный журнал — [`AURORA_HISTORY.md`](../AURORA_HISTORY.md).
 
 Связь с общим планом: этот документ детализирует направление **F10** в
 [`AURORA_PLAN.md`](../AURORA_PLAN.md), раздел «Следующие шаги (M1+, после
@@ -366,3 +369,100 @@ Sailjail). Отдельной задачей, без добавления в о�
 - Реальный десктоп и локальный сервер: [`aurora-desktop.md`](aurora-desktop.md).
 - Упаковка: [`packaging/aurora/README.md`](../packaging/aurora/README.md).
 - Правила порта: [`../AGENTS.md`](../../AGENTS.md).
+
+## 13. Итоги реализации (2026-12-21)
+
+### 13.1. Что реализовано
+
+- `packages/util/src/aurora/`: `os-release.ts` (чистый парсер),
+  `platform.ts` + `host.node.ts`/`host.workerd.ts` (ленивый
+  `runningOnAurora()`, workerd-заглушка через `#aurora-host` без
+  `node:fs`), `describe.ts` (подробное описание ОС и
+  `currentAuroraOsDescription()`/`describePlatform()`), `uri.ts`
+  (percent-encoding, `file://` для файла и
+  `aurora-ru.omp.filemanager:openDirectory?…` для каталога), `dbus.ts`
+  (Unix-сокет, SASL `EXTERNAL`, `InvokeIntent`/`OpenURI`, разбор
+  `METHOD_RETURN`/`ERROR`, таймаут 30 c), колокейтед-тесты.
+- `packages/util/src/open.ts`: `openUrl`/`openPath` на Авроре через
+  `OpenURI` с best-effort fallback на `open`; вне Авроры без изменений.
+- `packages/core`: подробное `Platform:` в `builtins.ts`, описание shell-тула
+  в `shell.ts`, `OS:` в `skill.ts`, `Aurora` в GitLab `User-Agent`;
+  `packages/tui/src/util/system.ts` — `describeOS()` на Авроре; тест
+  `packages/tui/test/util/system.test.ts`.
+- `packages/cli`: новый `src/aurora/updater.ts` (+ тест), guarded-точки в
+  `src/services/updater.ts`, ранние guard’ы в
+  `src/commands/handlers/{upgrade.ts,uninstall.ts}`; сообщения с направлением
+  на APM/RPM `ru.lifeteo.opencode`, `inspect` логирует
+  `update check skipped`/`reason: "aurora-package"`, `method`/`removal`
+  возвращают `undefined`, остальные пути обновления падают до сети/файлов.
+- `packaging/aurora`: `build-cli.sh` (сборка локального CLI из форка,
+  кэш по версии + git rev + dirty-ключу, проверки Bun 1.4.4/ELF/GLIBC/
+  `--version`), `build.sh` (по умолчанию локальный CLI; `AURORA_CLI_DIR`
+  и явный `AURORA_CLI_FETCH=1` сохранены), `Release: 4`, README.
+
+### 13.2. Уточнения относительно первоначального плана
+
+- `openPath()` на Авроре различает файл и каталог: файл открывается через
+  `file://`, каталог — через `aurora-ru.omp.filemanager:openDirectory?…`
+  (по проверенному на T1 факту: `file://` для каталога даёт
+  `inode/directory`; так же устроен `rune::open_path` в форке).
+- Архитектура в описании приводится к Linux-имени (`x64 → x86_64`,
+  `arm64 → aarch64`, `ia32 → i686`), потому что Bun/Node отдаёт
+  `process.arch = "arm64"`/`"x64"`. На T1 строка:
+  `Aurora 5.2.2.140 (Khabarovsk) [ID=auroraos; VERSION_ID=5.2.2.140; AURORA_BUILD=140; AURORA_FLAVOUR=release; linux aarch64; kernel 4.14.186]`.
+- `Release` в spec поднят с фактического `3` до `4` (в плане пример
+  `1 → 2` устарел к моменту реализации).
+
+### 13.3. Проверки
+
+- **Compiled/Tested host:** `packages/util` — 23 pass (5 файлов,
+  включая фейковый Unix-сокет D-Bus и URI), typecheck OK; `packages/core` —
+  167 pass / 6 skip (5 затронутых файлов; запуск с `env -u BASH_ENV`:
+  агентская переменная подмешивает PATH в тест `ripgrep`), typecheck OK;
+  `packages/cli` — 65 pass / 5 skip (4 файла updater/upgrade), typecheck OK;
+  `packages/tui` — 1 pass, typecheck OK; корневой `bun run check` — lint без
+  ошибок, turbo typecheck 35/35; `bash -n` для `build.sh` и `build-cli.sh`.
+- **Сборка CLI из форка:** `x86_64` — ELF64 X86-64, GLIBC max 2.17,
+  `opencode v2.6.6`, 250 378 416 байт, sha256
+  `c18810daac0f87afec2cbad2cccc1df816278958de5aea82f346bb06309ef04d`;
+  `aarch64` — ELF64 AArch64, интерпретатор
+  `/lib/ld-linux-aarch64.so.1`, GLIBC max 2.17, 243 846 136 байт, sha256
+  `9c42d2710a6b8e3655d57957631da81a9997a234fd036610a65e0771f6c006ed`;
+  повторный вызов `build-cli.sh` даёт cache hit по версии+rev+dirty.
+- **RPM `2.6.6-4`:** x86_64 — 206 408 095 байт, sha256
+  `f6a90c4ddafc357ff54aeb550aff4102ae37dc604c1ebc15fdf7aa2f57c7cfe7`;
+  aarch64 — 200 811 924 байта, sha256
+  `9f4477b3e55813ecfdbd702df57476a18f4f67e9d591a008020718e4055b8748`;
+  оба подписаны test regular (Key ID `1d8521d0…`), `rpm-validator -p regular`
+  — OK (warning пустого rpath).
+- **Device TrustPhone T1 (Aurora 5.2.2.140, aarch64):** установлен aarch64
+  RPM; sha256 установленных `opencode-cli`/`ru.lifeteo.opencode` совпали со
+  сборкой; `opencode-cli --version` → `opencode v2.6.6`; локальный сервер
+  запущен из `/opt/app/ru.lifeteo.opencode/2.6.6-4/libexec/opencode-cli serve --service`;
+  `/api/info` → HTTP 200 (`version: 2.6.6`, `hostname: TrustPhoneT1`);
+  в новой сессии `context/raw?includePrompt=true` содержит
+  `Platform: Aurora 5.2.2.140 (Khabarovsk) [ID=auroraos; VERSION_ID=5.2.2.140; AURORA_BUILD=140; AURORA_FLAVOUR=release; linux aarch64; kernel 4.14.186]`;
+  `upgrade`, `upgrade --method curl`, `uninstall --dry-run` завершились с
+  кодом 1 и сообщениями про APM/RPM/`ru.lifeteo.opencode`, без загрузок и
+  удаления файлов. Тестовая сессия удалена (`204`).
+- **Ограничения проверки:** эмулятор x86_64 был недоступен (`audb` broken
+  pipe / `audb emulator status` требует emulator), поэтому x86_64 RPM
+  проверен сборкой/подписью/валидацией на хосте, но не установкой;
+  `OpenURI` end-to-end на устройстве не воспроизведён (CLI-сценарий
+  открытия URL требует провайдера/TTY) — транспорт проверен unit-тестом
+  реальных байт D-Bus на хосте; shell-тул в песочнице и `file://` для
+  каталогов остаются вне объёма F10 (§11). При переустановке через
+  uninstall/install APM сбрасывает выданные разрешения и данные приложения:
+  для теста разрешения `Internet;UserDirs` выданы через
+  `audb permission grant … --disable-prompt` (штатный первый запуск
+  показывает диалог разрешений).
+
+### 13.4. Очистка
+
+Временные `aurora/target-desktop`, `aurora/target-cross-aarch64`,
+`packaging/aurora/.aurora-build`, `packaging/aurora/bin/`,
+`packages/cli/dist/`, временные копии RPM/Bun в `/tmp` и логи удалены;
+итоговые RPM `ru.lifeteo.opencode-2.6.6-4.{x86_64,aarch64}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`; приложение на T1 остановлено и устройство
+возвращено на Home; коммит не выполнялся (по правилу — только по отдельной
+просьбе оператора).
