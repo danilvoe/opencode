@@ -1815,6 +1815,71 @@ x86_64), Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).**
   проверки временные склады/логи/target-каталоги удалены, эмулятор
   остановлен, пакет `2.6.3-3` оставлен установленным на эмуляторе и T1.
 
+## 5p. 2026-12-21: сборка и проверка v2.6.6 на эмуляторе и TrustPhone T1 (Compiled, RPM, Emulator, Device)
+
+После синхронизации `avrora` с `v2.6.6` собраны и проверены RPM
+`ru.lifeteo.opencode-2.6.6-1` для x86_64 и aarch64 (подпись test regular,
+`rpm-validator -p regular` OK с warning пустого rpath). Сборка — штатным
+`packaging/aurora/build.sh` x86_64 (нативно) и aarch64 (`cross`), форк Rune
+`2ce10f6b44…`, `AURORA_BUILD_JOBS=12`, config-патч теперь на 23 прямые
+Rune-зависимости; `opencode-cli` версии 2.6.6 скачан `fetch-cli.mjs`
+(`opencode-cli.version` = `2.6.6`).
+
+- **Артефакты x86_64:** бинарник после strip 236 377 984 байт (sha256
+  `ef42ef65921e74e645370034768082ac6bfbc54c99b5a6c1b3de3b896b428e08`),
+  `opencode-cli` 271 636 656 байт (sha256
+  `5328c4344c275168580a3c44657079ecfa4edd5d63602cf98acd3aec76463134`,
+  на хосте `--version` → `opencode v2.6.6`), RPM 225 735 606 байт (sha256
+  `8a635559e8e61d398b13c63da75075b688271cc5237153d8e9b9fb7f4c09e3e8`).
+- **Артефакты aarch64:** бинарник после strip 214 368 560 байт (sha256
+  `9e2a609082e5e39c9076c2c676e7254651fd3f1868c4c04281aa329be4e785fe`),
+  `opencode-cli` 265 145 336 байт (sha256
+  `d5eb9afd279ce040003a899e31dbd872a8cd8c48af4310d259f771623f461712`),
+  RPM 220 037 255 байт (sha256
+  `cdc4a55b330bec9743e282c78efb96976be8d43cbcacc8b2fe6bdadd3be0ea8b`).
+  ELF64 AArch64, `GLIBC max 2.35`, `main` экспортирован; CLI AArch64,
+  `GLIBC max 2.17`. Оба RPM лежат в
+  `packaging/aurora/.rpmbuild/RPMS/{x86_64,aarch64}/`.
+- **Эмулятор AuroraOS-5.2.0.180 (x86_64, Emulator):** `audb package install`
+  → `installed: true, verified: true`; `current -> 2.6.6-1`, старая
+  `2.6.3-3` удалена APM, permissions `Internet`/`UserDirs` сохранены;
+  sha256 установленных бинарника и CLI совпали со сборкой. Запуск через
+  `audb` и **с иконки Home** открывает окно (360×800 логических, caption-
+  кнопок нет); локальный сервер запущен из
+  `/opt/app/ru.lifeteo.opencode/2.6.6-1/libexec/opencode-cli serve --service`,
+  `GET /api/info` → 200 (`version: 2.6.6`, `hostname: AuroraEmul`),
+  `/api/plugin` и `/api/project` → 200, staged-копии CLI
+  (`~/.local/share/ru.lifeteo/opencode/rune-opencode/cli`) нет. Maliit:
+  тап по композеру показывает клавиатуру (RU), `audb text "test"` вставляет
+  текст; свайп вниз `180 600→180 780` (QMP-геометрия 360×800) скрывает её,
+  через 1–5 с она не возвращается, фокус/курсор сохранены; тап по полю
+  возвращает клавиатуру. Меню «≡» открывается, в логе нет `panic`; при
+  старте была кратковременная `sidecar GUI plugin sync failed ... Connection
+  refused` до готовности sidecar, затем API 200. Приложение и эмулятор
+  остановлены.
+- **TrustPhone T1 (Aurora 5.2.2.140, aarch64, Device):** `audb package
+  install` → `installed: true, verified: true`; `current -> 2.6.6-1`,
+  старая `2.6.3-3` удалена, permissions сохранены; sha256 установленных
+  бинарника и CLI совпали со сборкой. Запуск через `audb`, повторный запуск
+  после остановки и **с иконки** (поиск «OpenCode» в сетке приложений)
+  открывают окно; верхняя зона выреза учтена (titlebar/меню ниже выреза),
+  caption-кнопок нет. Локальный сервер — из
+  `/opt/app/ru.lifeteo.opencode/2.6.6-1/libexec/opencode-cli serve --service`
+  (`RSS` desktop ≈171 МБ, CLI ≈307 МБ), `/api/info` → 200 (`version:
+  2.6.6`, `hostname: TrustPhoneT1`), `/api/plugin` и `/api/project` → 200,
+  staged-копии CLI нет. Maliit: свайп по клавиатуре `360 1200→360 1580`
+  скрывает её и она не возвращается через 3 с; тап по композеру
+  (`360 1410`) показывает клавиатуру, `audb text "ok"` вставляет текст,
+  Backspace очищает; тап «≡» (`68 122`) открывает меню ниже выреза.
+  Приложение остановлено, устройство возвращено на домашний экран.
+- **Ограничения:** функциональность провайдера, внешнего сервера/pairing,
+  secure-IME, Export logs/OpenURI и MVK-T2101/armv7hl в этой проверке не
+  перепроверялись;
+  armv7hl по-прежнему не собирается после F8 (ошибка форка Rune
+  `rune-staging/src/owned.rs:27`). Временные target-каталоги, `bin/`,
+  `.aurora-build/`, логи и скриншоты удалены; пакет `2.6.6-1` оставлен
+  установленным на эмуляторе и T1, эмулятор остановлен.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал

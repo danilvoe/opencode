@@ -167,8 +167,11 @@ dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от обще
 (эквивалентный фикс `grow(1.0)` вошёл в `v2.6.6`). `Version` RPM и
 `AURORA_CLI_VERSION` = 2.6.6, Release 1; `packaging/aurora/build.sh` патчит
 23 прямые Rune-зависимости (добавлены `rune-dbus`, `rune-sha`,
-`rune-text-raster`, `rune-toml`). RPM/эмулятор/устройство после
-синхронизации не пересобирались; подробности — `AURORA_HISTORY.md`.
+`rune-text-raster`, `rune-toml`). Собраны x86_64/aarch64 RPM
+`2.6.6-1` и проверены на эмуляторе (x86_64) и TrustPhone T1 (aarch64):
+установка/версия/sha256, запуск через `audb` и с иконки, локальный сервер
+`opencode-cli` 2.6.6 (`/api/info` 200), Maliit hide/tap, ввод текста и меню;
+подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5p.
 
 ## Цель этапа M0 (спайк)
 
@@ -890,8 +893,13 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   пина/пересборка. Ранее (до F8, `6a3472cc`) armv7hl RPM собирался.
 - **База opencode синхронизирована с релизным тегом (закрыто 2026-12-21):**
   `avrora` переведена на `v2.6.6` = `bd15a6c20e7fc1af357e209f5627f184e644c40c`
-  (2026-12-20); проверки host пройдены, RPM/эмулятор/устройство после
-  синхронизации не пересобирались.
+  (2026-12-20); проверки host пройдены, собраны RPM `2.6.6-1` для x86_64 и
+  aarch64, проверены на эмуляторе и TrustPhone T1 (установка, запуск,
+  локальный сервер 2.6.6, Maliit hide/tap, меню; подробности — §5p
+  `docs/aurora-desktop.md` и `AURORA_HISTORY.md`). Host-проверки
+  (`cargo check`, `guardrails.sh` 14/14) — в записи о синхронизации v2.6.6;
+  не перепроверялись внешний сервер/pairing, secure-IME, Export logs/OpenURI,
+  MVK-T2101/armv7hl.
 - **Дрейф базы форка от апстрима:** F8 закрыл разрыв — `aurora` содержит
   `upstream/dev` `cec2f02444` (merge `dd132fe741`); дальнейшую синхронизацию
   выполнять при каждом бампе пина Rune в `opencode` и минимум раз в месяц

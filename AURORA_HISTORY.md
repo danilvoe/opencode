@@ -2790,3 +2790,67 @@ test regular, `rpm-validator -p regular` OK), Device TrustPhone T1
 - Ограничения: RPM/эмулятор/устройство после `v2.6.6` не пересобирались;
   сборка/проверка на устройстве и armv7hl (известная ошибка форка
   `rune-staging` после F8) остаются открытыми.
+
+## 2026-12-21 — сборка и проверка v2.6.6 на эмуляторе и TrustPhone T1 (Compiled + guardrails, RPM, Emulator, Device)
+
+Уровни: **Compiled + guardrails** (host), **RPM x86_64/aarch64**,
+**Emulator** (AuroraOS-5.2.0.180, x86_64), **Device** (TrustPhone T1,
+Aurora 5.2.2.140, aarch64). Host-проверки кода (`cargo check -p
+opencode-desktop --locked` — OK, `scripts/guardrails.sh` — 14/14 passed)
+выполнены после merge `v2.6.6` и с тех пор код не менялся — см. предыдущую
+запись о синхронизации `v2.6.6`; в этой проверке собирались RPM и
+проверялись эмулятор и устройство.
+
+- **Сборка RPM:** `AURORA_BUILD_JOBS=12 ./build.sh x86_64` (target во
+  временном каталоге) и `./build.sh aarch64` (`cross`, образ
+  `opencode-aurora-aarch64`, 23 Rune-зависимости форка `2ce10f6b44…`, CLI
+  2.6.6 скачан `fetch-cli.mjs`). Оба RPM подписаны test regular
+  (`Key ID 1d8521d0…`), `rpm-validator -p regular` — OK (warning пустого
+  rpath).
+  - x86_64: бинарник после strip 236 377 984 байт (sha256
+    `ef42ef65921e74e645370034768082ac6bfbc54c99b5a6c1b3de3b896b428e08`),
+    `opencode-cli` 271 636 656 байт (sha256
+    `5328c4344c275168580a3c44657079ecfa4edd5d63602cf98acd3aec76463134`,
+    хост `--version` → `opencode v2.6.6`), RPM
+    `ru.lifeteo.opencode-2.6.6-1.x86_64.rpm` 225 735 606 байт (sha256
+    `8a635559e8e61d398b13c63da75075b688271cc5237153d8e9b9fb7f4c09e3e8`).
+  - aarch64: бинарник после strip 214 368 560 байт (sha256
+    `9e2a609082e5e39c9076c2c676e7254651fd3f1868c4c04281aa329be4e785fe`),
+    `opencode-cli` 265 145 336 байт (sha256
+    `d5eb9afd279ce040003a899e31dbd872a8cd8c48af4310d259f771623f461712`),
+    RPM `ru.lifeteo.opencode-2.6.6-1.aarch64.rpm` 220 037 255 байт (sha256
+    `cdc4a55b330bec9743e282c78efb96976be8d43cbcacc8b2fe6bdadd3be0ea8b`).
+  - ELF-проверки: x86_64 `GLIBC max 2.35`/`main`; aarch64 ELF64 AArch64,
+    `GLIBC max 2.35`, `main`, CLI AArch64 `GLIBC max 2.17`.
+- **Эмулятор x86_64:** `audb --device emulator package install` →
+  `installed: true, verified: true`; `current -> 2.6.6-1` (старая `2.6.3-3`
+  удалена APM), permissions `Internet;UserDirs` сохранены, sha256
+  установленных бинарника/CLI совпали. Запуск через `audb` и **с иконки
+  Home** открывает окно (360×800 логически, caption-кнопок нет); логов
+  `panic` нет. Локальный сервер запущен из
+  `/opt/app/ru.lifeteo.opencode/2.6.6-1/libexec/opencode-cli serve --service`,
+  `/api/info` 200 (`version: 2.6.6`, `hostname: AuroraEmul`), `/api/plugin` и
+  `/api/project` 200; staged-копии CLI нет. Maliit: тап по композеру → клавиатура (RU), `audb text "test"`
+  вставляет текст; свайп вниз `180 600→180 780` (фактическая QMP-геометрия
+  360×800) скрывает, через 1–5 с не возвращается, тап по полю возвращает
+  клавиатуру. Меню «≡» открывается. Приложение и эмулятор остановлены.
+- **TrustPhone T1 (aarch64):** `audb --device phone package install` →
+  `installed: true, verified: true`; `current -> 2.6.6-1`, старая `2.6.3-3`
+  удалена, permissions сохранены, sha256 совпали. Запуск через `audb`,
+  повторный запуск и **с иконки** (поиск «OpenCode» в сетке приложений)
+  работают; окно открывает сохранённую сессию, верхняя зона выреза учтена
+  (titlebar/меню ниже выреза), caption-кнопок нет. Локальный сервер —
+  `/opt/app/ru.lifeteo.opencode/2.6.6-1/libexec/opencode-cli serve --service`
+  (`RSS` desktop ≈171 МБ, CLI ≈307 МБ), `/api/info` 200 (`version: 2.6.6`,
+  `hostname: TrustPhoneT1`), `/api/plugin` и `/api/project` 200; staged-копии
+  CLI нет. Maliit: `360 1200→1580` скрывает клавиатуру (не возвращается
+  через 3 с), тап по композеру `360 1410` показывает её снова, `audb text
+  "ok"` вставляет текст, Backspace очищает; тап «≡» `68 122` открывает меню
+  ниже выреза. Приложение остановлено, устройство возвращено на домашний
+  экран; тестовый черновик очищен.
+- **Не проверялось:** внешний сервер/pairing, secure-IME, Export logs/OpenURI,
+  MVK-T2101/armv7hl (известная ошибка форка `rune-staging/src/owned.rs:27`
+  после F8 сохраняется). Временные target-каталоги, `bin/`, `.aurora-build/`,
+  логи и скриншоты удалены; итоговые RPM оставлены в
+  `packaging/aurora/.rpmbuild/RPMS/{x86_64,aarch64}/`; пакет `2.6.6-1`
+  оставлен установленным на эмуляторе и T1, эмулятор остановлен.

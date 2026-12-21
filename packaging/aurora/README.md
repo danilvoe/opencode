@@ -402,6 +402,35 @@ IMA appraisal, staged-копия не создаётся). `OpenURI` катал�
 
 ## Статус проверок
 
+### 2026-12-21 — v2.6.6: сборка RPM и проверка на эмуляторе и TrustPhone T1
+
+Уровни: **Compiled + guardrails (host)**, **RPM x86_64/aarch64**, **Emulator**
+(AuroraOS-5.2.0.180, x86_64), **Device** (TrustPhone T1, Aurora 5.2.2.140,
+aarch64). Подробности — `docs/aurora-desktop.md` §5p и `AURORA_HISTORY.md`.
+
+- Собраны и подписаны (test regular, `rpm-validator -p regular` OK, warning
+  пустого rpath) `ru.lifeteo.opencode-2.6.6-1.x86_64.rpm` (225 735 606 байт,
+  sha256 `8a635559…`) и `ru.lifeteo.opencode-2.6.6-1.aarch64.rpm`
+  (220 037 255 байт, sha256 `cdc4a55b…`); `build.sh` патчит 23 Rune-зависимости,
+  `opencode-cli` 2.6.6 встроен в оба RPM.
+- **Эмулятор:** установлен (`installed: true, verified: true`), `current ->
+  2.6.6-1`, permissions сохранены, sha256 совпали; запуск через `audb` и с
+  иконки, `/api/info` → 200 (`2.6.6`), Maliit показ/скрытие/возврат и
+  `audb text` работают, меню и отсутствие caption-кнопок проверены; приложение
+  и эмулятор остановлены.
+- **TrustPhone T1:** установлен (`installed: true, verified: true`), `current
+  -> 2.6.6-1`, permissions сохранены, sha256 совпали; запуск через `audb`,
+  повторный запуск и с иконки работают, `/api/info` → 200 (`2.6.6`), Maliit
+  hide/tap и ввод/Backspace работают, меню открывается ниже выреза камеры;
+  приложение остановлено, устройство на домашнем экране.
+- Известные ограничения: armv7hl не собирается после F8 (ошибка форка Rune
+  `rune-staging/src/owned.rs:27`); внешний сервер/pairing, secure-IME,
+  Export logs/OpenURI и MVK-T2101 в этой проверке не перепроверялись.
+  Host-проверки (`cargo check`, `guardrails.sh` 14/14) — в записи о
+  синхронизации v2.6.6. Артефакты RPM оставлены в
+  `packaging/aurora/.rpmbuild/RPMS/{x86_64,aarch64}/`; временные target-каталоги,
+  `bin/`, `.aurora-build/`, логи и скриншоты удалены.
+
 ### 2026-12-20 (продолжение 8) — F9 secure-IME: поле пароля на эмуляторе и T1
 
 Уровни: **Compiled + Tested (host)**, **Emulator** (AuroraOS-5.2.0.180,
