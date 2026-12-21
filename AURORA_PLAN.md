@@ -841,6 +841,23 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    dev-снимок `c2a9b72cb3`, `2.6.3` + 221 коммит в `dev` от общего предка
    `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит).
    Подробности — корневой `AGENTS.md` §6, `AURORA_FORK.md`.
+10. **F10 — платформенная осведомлённость локального сервера (план
+    2026-12-21, не реализовано):** локальный `opencode-cli serve --service`
+    должен определять по `/etc/os-release` (`ID=auroraos`), что он работает
+    именно на ОС Аврора, а не на обычном Linux. Полный объём: подробное
+    описание ОС в `<env>` и диагностике (версия/build/flavour, arch/kernel),
+    имя Авроры в описании shell-тула и отчёте, `openUrl`/`openPath` через
+    Aurora `OpenURI` (D-Bus RuntimeManager вместо `xdg-open`), запрет
+    self-update/upgrade/uninstall на Авроре с направлением на APM/RPM.
+    Поскольку `packaging/aurora/build.sh` сейчас скачивает официальный
+    `opencode-cli`, план включает сборку CLI из локального форка для
+    `linux-x64-baseline` и `linux-arm64`, затем сборку/подпись RPM и
+    проверку на эмуляторе (если доступен) и TrustPhone T1.
+    Подробный план, этапы и критерии проверки —
+    [`docs/aurora-local-server-platform.md`](docs/aurora-local-server-platform.md).
+    Отдельно вне обязательного объёма F10: shell-тул в песочнице
+    (`--private-bin` скрывает `/bin/sh` и утилиты) и открытие каталога через
+    `OpenURI` (`inode/directory` на T1).
 
 ## Блокеры/риски
 
