@@ -16,10 +16,10 @@ doctest = false
 
 [dependencies]
 # Форк Rune для ОС Аврора: https://github.com/danilvoe/rune.git, ветка `aurora`,
-# закреплённая ревизия 974933c79f3466d9b6c3a5001164dde41514c9b7.
+# закреплённая ревизия 1902e4a27c03eada3798282dd78f4b902d76a6d8.
 # Минимальный набор фич для CPU-рендера без GPU и без C/C++ зависимостей:
 # cpu-boot включает full-runtime, embedded-sans включает text-full (встроенный Inter).
-rune = { git = "https://github.com/danilvoe/rune.git", rev = "974933c79f3466d9b6c3a5001164dde41514c9b7", default-features = false, features = [
+rune = { git = "https://github.com/danilvoe/rune.git", rev = "1902e4a27c03eada3798282dd78f4b902d76a6d8", default-features = false, features = [
     "cpu-boot",
     "text-full",
     "embedded-sans",

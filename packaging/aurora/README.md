@@ -296,6 +296,8 @@ cd packaging/aurora
    `OPENSSL_ENGINES` из PSDK и печатает `rpmsign-external dump`.
 7. Валидирует `rpm-validator -p regular` (обязательно для уровней
    RPM/Emulator/Device, см. корневой `AGENTS.md` §6–§7; код `0`/`2` — OK).
+   Минимальный гейт финальной сдачи — сборка и валидация RPM на **aarch64**
+   и **armv7hl**, даже без подключённого устройства.
 
 ### Флаги и переменные окружения
 
