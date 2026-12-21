@@ -42,7 +42,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   (ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
-  `[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей
+  `[patch."https://github.com/anomalyco/rune"]` на 23 прямые git-зависимости
   Rune (включая `rune-kit-core` и `rune-theme-opencode`) как
   `{ git = URL, rev = REV }` и
   `[resolver] lockfile-path` на копию upstream `Cargo.lock` в
@@ -55,7 +55,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   - `AURORA_BUILD_JOBS` — число параллельных задач (по умолчанию 8);
   - `AURORA_RUNE_FORK_URL` / `AURORA_RUNE_FORK_REV` — переопределение URL
     форка и закреплённой ревизии (по умолчанию форк `danilvoe/rune`, ветка
-    `aurora`, `dd132fe741…`);
+    `aurora`, `2ce10f6b44…`);
   - `RUSTFLAGS="-C link-arg=-Wl,--export-dynamic"` — экспорт `main` для
     `silica-qt5`/`rpm-validator`.
 
@@ -355,7 +355,7 @@ scale и scale окна перемножатся — потребуется пе
     `~/Public`, `~/Music`, `~/Pictures`, `~/Videos`, но не произвольные
     подкаталоги `~`);
   - `build.sh`: `AURORA_CLI_VERSION` (по умолчанию из
-    `packages/cli/package.json`, сейчас 2.6.3), `AURORA_CLI_DIR`; загрузка
+    `packages/cli/package.json`, сейчас 2.6.6), `AURORA_CLI_DIR`; загрузка
     через `packages/desktop/scripts/fetch-cli.mjs --target linux-x64` или
     кэш `.aurora-build/opencode-cli`; запись `bin/x86_64/opencode-cli.version`;
     проверка `--version`/`GLIBC`; strip только main-бинарника (Bun-payload
@@ -1827,13 +1827,14 @@ x86_64), Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).**
   MCP доступен (5.2.0); поиск по внутренним Qt-свойствам
   (`BACKGROUND_VISIBLE`, `set_window_flags`, `STATUSBAR_VISIBLE`,
   `qt_surface_extension`) результатов не дал.
-- Локальный сервер/`opencode-cli` 2.6.3 работает в песочнице на эмуляторе
+- Локальный сервер/`opencode-cli` 2.6.6 работает в песочнице на эмуляторе
   x86_64 (см. §5b, §5i) и на TrustPhone T1/aarch64 (см. §5h); Bun CLI не
   собирается для armv7hl. На T1 `/home`/app data смонтированы `noexec` +
-  IMA appraisal, поэтому `cli.rs` на Авроре запускает подписанный bundled CLI
-  из `/opt/app/.../libexec/` напрямую (staged-копия не создаётся); суммарный
-  RSS desktop+CLI на T1 ~0,4–0,6 ГБ (§5h). На MVK 5.1.6/armv7hl и в других
-  песочницах не проверялось; эмулятор после правки `cli.rs` перепроверен
+  IMA appraisal, поэтому код `sidecar/cli/` на Авроре запускает подписанный
+  bundled CLI из `/opt/app/.../libexec/` напрямую (staged-копия не
+  создаётся); суммарный RSS desktop+CLI на T1 ~0,4–0,6 ГБ (§5h). На MVK
+  5.1.6/armv7hl и в других песочницах не проверялось; эмулятор после правки
+  `sidecar/cli/` перепроверен
   (§5i).
 - **Внешний сервер:** pairing-ссылка, адрес+пароль, health-индикаторы,
   мультисервер/переключение проектов, отключение/включение локального
@@ -1891,10 +1892,11 @@ x86_64), Device (TrustPhone T1, Aurora 5.2.2.140, aarch64).**
   `6a3472cc…` (позже F8 — `dd132fe741…`, §5l) в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
+  ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
   (F1–F5, F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
   `cec2f02444` влит merge-коммитом `dd132fe741` + safe area
-  `40ebe2d543`/`3ffeb932d9`; запушена в `origin`).
+  `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44`; запушена в
+  `origin`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
 

@@ -2725,3 +2725,68 @@ test regular, `rpm-validator -p regular` OK), Device TrustPhone T1
 - Артефакты: `.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.3-4.x86_64.rpm`,
   `.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-2.6.3-4.aarch64.rpm`; временные
   target-каталоги, `.aurora-build`, `bin/` и логи удалены.
+
+## 2026-12-21 — синхронизация opencode с релизным тегом v2.6.6 (Compiled + guardrails)
+
+Уровень: **Compiled + guardrails** (host; RPM/эмулятор/устройство не
+пересобирались и не запускались).
+
+- Ветка `avrora` переведена с dev-снимка `c2a9b72cb3` (`2.6.3` + 221 коммит в
+  `dev`) на релизный тег `v2.6.6` =
+  `bd15a6c20e7fc1af357e209f5627f184e644c40c` (2026-12-20) через
+  `git merge --no-ff` (общий предок — `c2a9b72cb3`); версия тега в
+  `package.json` и `packages/cli/package.json` = `2.6.6`. Пин Rune в
+  `packages/desktop/Cargo.toml`/`Cargo.lock` взят из апстрима
+  (`be9106a4ece0e1b6c0dcfface706f5f8272f8732`, 23 прямые git-зависимости,
+  добавлены `rune-dbus`, `rune-sha`, `rune-text-raster`, `rune-toml`).
+  Форк Rune не менялся: `be9106a4ec` — предок закреплённого пина форка
+  `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`, нужные API в форке есть.
+- 3 конфликта merge разрешены с сохранением аврорского поведения:
+  - `packages/desktop/apps/desktop/src/shell/perf/scenes.rs`: оставлен
+    seeded-вариант с `..FastPathsReport::default()` (эквивалент
+    upstream-поля `spatial: None`, значения сцен не меняются);
+  - `packages/desktop/apps/desktop/src/workspace/servers/sidecar/cli/`
+    (`mod.rs` 519 строк, `stage.rs` 298): старый `cli.rs` остался удалённым;
+    upstream-замены перенесены — `cli/stage.rs`: `sha2::{Digest, Sha256}` →
+    `rune_sha::Sha256`, `crate::dirs::data()` → `super::super::host::data_dir()`;
+    `cli/mod.rs`: `crate::dirs::official()` → `super::host::official_dirs()`;
+    аврорские ветки (`running_on_aurora`, прямой запуск bundled CLI из
+    `/opt/app`, очистка legacy-стадий) сохранены;
+  - `packages/desktop/crates/session-view/src/composer/view.rs`: принят
+    upstream `v2.6.6` — эквивалентный фикс `.grow(1.0)` только при `held`
+    вошёл в апстрим, локальная правка снята (статус в `AURORA_FORK.md` —
+    `заменено`).
+- Авто-merge сохранил аврорские правки в остальных файлах: `apps/desktop/src/
+  lib.rs` (`init_aurora_env()`, `view::app_titlebar()`; удалён комментарий
+  над вызовом, чтобы уложиться в лимит guardrails — 800 строк), `shell/view/
+  chrome.rs`, `shell/view/home.rs` (оба `.flex_wrap()`), `workspace/servers/
+  connect_screen/mod.rs` (ветка persisted `disable_local_server` +
+  upstream `is_intercepted`), `workspace/servers/sidecar/shell_env.rs`
+  (Aurora XDG + upstream `host::`), `workspace/system/dirs.rs`,
+  `crates/harness-log/src/lib.rs`, `crates/terminal/build.rs`.
+- Версии/упаковка/доки: spec — `Version: 2.6.6`, `Release: 1`;
+  `packaging/aurora/build.sh` патчит все 23 прямые Rune-зависимости (добавлены
+  4 вызова `add_rune_patch`; `bash -n` OK); обновлены актуальные версии,
+  база/дата и число зависимостей в `AURORA_FORK.md`, `AURORA_PLAN.md`,
+  `packaging/aurora/README.md`, `docs/aurora-desktop.md`, `aurora/README.md`,
+  `aurora/Cross.toml`, `docs/aurora-mvp.md` (исторические датированные записи
+  не переписывались); устаревшие ссылки на `cli.rs` в актуальных разделах
+  исправлены.
+- Проверки: `cd packages/desktop && scripts/guardrails.sh` — 14/14 passed
+  (arch-check: 39 features, 32 crates, 0 files >800; file-size: errors 0,
+  9 предупреждений в upstream-файлах; folder-shape/dialog-size/tables/
+  plugin-props/external-open/net-trust/engine-revision/office-engine-revision/
+  cursor-allow/text-clip/private-strings/motion-check — ok);
+  `cargo check -p opencode-desktop --locked` — OK (1 мин 29 с, 9
+  пре-существующих предупреждений, ошибок нет); `bash -n
+  packaging/aurora/build.sh` — OK; `git diff --check` — чисто по изменённым
+  файлам порта (2 upstream-замечания `new blank line at EOF` в новых
+  `crates/rune-drive/src/{manifest,protocol}.rs`, файлы совпадают с тегом).
+- Независимое ревью: blocker нет; major (застейджить обновления/доки и
+  дополнить журнал) и minor (устаревшие ссылки на `cli.rs`, версия CLI в
+  актуальном описании) закрыты; `packages/desktop/Cargo.toml`/`Cargo.lock`
+  совпадают с тегом, пин форка синхронен в `aurora/Cargo.toml`/`Cargo.lock`/
+  `build.sh`.
+- Ограничения: RPM/эмулятор/устройство после `v2.6.6` не пересобирались;
+  сборка/проверка на устройстве и armv7hl (известная ошибка форка
+  `rune-staging` после F8) остаются открытыми.

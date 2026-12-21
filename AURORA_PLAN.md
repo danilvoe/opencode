@@ -12,7 +12,7 @@ secure-IME для пароля закрыт F9): реальный `opencode-desk
 NeedsGpu-скан сцен выполнен, форк Rune дополнен F2/F3/F4 (окно 720×1600,
 UI 2×, `qt_surface_extension`); 2026-12-19 добавлены `Permissions=
 Internet;UserDirs`, перенаправление XDG-путей в whitelisted-каталоги
-песочницы и встроенный `opencode-cli` 2.6.3 (локальный сервер в live-режиме
+песочницы и встроенный `opencode-cli` 2.6.6 (локальный сервер в live-режиме
 на эмуляторе), F5 Maliit IME (форк `baca8d1e`, сборка/проверка
 на эмуляторе), `Export logs` в `~/Downloads`, перенос кнопок no-server и
 видимый текст prompt-композера (UI-фикс `.grow(0.0)`); 2026-12-20 проверены
@@ -156,6 +156,20 @@ dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от обще
 `size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>()` падает на
 32-битном ARM — нужна правка форка/пин; подробности — `AURORA_HISTORY.md`.
 
+2026-12-21 (синхронизация opencode с `v2.6.6`, **Compiled + guardrails**):
+`avrora` переведена с dev-снимка `c2a9b72cb3` на релизный тег `v2.6.6` =
+`bd15a6c20e7fc1af357e209f5627f184e644c40c` (2026-12-20), merge-коммит в
+`avrora`. 3 конфликта (`shell/perf/scenes.rs`, разделённый
+`sidecar/cli/mod.rs`, `session-view/src/composer/view.rs`) разрешены с
+сохранением аврорских правок; `cli/stage.rs` адаптирован к
+`rune_sha::Sha256`/`super::super::host::data_dir()`, `cli/mod.rs` — к
+`super::host::official_dirs()`; `composer/view.rs` принят из апстрима
+(эквивалентный фикс `grow(1.0)` вошёл в `v2.6.6`). `Version` RPM и
+`AURORA_CLI_VERSION` = 2.6.6, Release 1; `packaging/aurora/build.sh` патчит
+23 прямые Rune-зависимости (добавлены `rune-dbus`, `rune-sha`,
+`rune-text-raster`, `rune-toml`). RPM/эмулятор/устройство после
+синхронизации не пересобирались; подробности — `AURORA_HISTORY.md`.
+
 ## Цель этапа M0 (спайк)
 
 Ответить на вопрос: работает ли фреймворк Rune на ОС Аврора вообще, и можно
@@ -236,7 +250,7 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
       `packaging/aurora/build.sh` для x86_64 собирает `packages/desktop`
       (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч
       Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]`
-      на 19 прямых git-зависимостей Rune + `lockfile-path` на копию
+      на 23 прямые git-зависимости Rune + `lockfile-path` на копию
       upstream `Cargo.lock`); `packages/desktop/Cargo.toml`/`Cargo.lock` не
       менялись. Холодная сборка 8 мин 03 с (пересборка с git-пином форка —
       5 мин 56 с; 16 CPU, `-j8`, target ~3,4 ГБ);
@@ -818,10 +832,11 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    (правило 2026-12-21):** ванильный `anomalyco/opencode` вливается в
    `avrora` только по тегу `vX.Y.Z` (`git fetch upstream --tags`,
    `git merge vX.Y.Z`); `dev`/`main`/`beta` не используются. `Version` RPM
-   и `AURORA_CLI_VERSION` сверяются с версией тега/`package.json`. Текущая
-   база `avrora` — dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от
-   общего предка `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит);
-   следующая синхронизация переводит базу на релизный тег.
+   и `AURORA_CLI_VERSION` сверяются с версией тега/`package.json`. База
+   `avrora` синхронизирована с релизным тегом `v2.6.6` =
+   `bd15a6c20e7fc1af357e209f5627f184e644c40c` (2026-12-20; предыдущая —
+   dev-снимок `c2a9b72cb3`, `2.6.3` + 221 коммит в `dev` от общего предка
+   `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит).
    Подробности — корневой `AGENTS.md` §6, `AURORA_FORK.md`.
 
 ## Блокеры/риски
@@ -831,10 +846,10 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   `user_data`, `security_profiles`), пути `/usr/libexec/<пакет>/*`
   (`rpm_requirements`, `rpm_validator`) — версия 5.2.0.
 - **Локальный сервер/`opencode-cli` (проверен на эмуляторе x86_64 и T1,
-  §5h/§5i):** Bun CLI 2.6.3 входит в x86_64/aarch64 RPM и работает в
+  §5h/§5i):** Bun CLI 2.6.6 входит в x86_64/aarch64 RPM и работает в
   firejail (порт 49374, `/api/info`/`/api/plugin` 200, `service.json` в
   `~/.local/share/ru.lifeteo/opencode/state/opencode`, данные/проект
-  сохраняются). На Авроре `cli.rs` запускает подписанный bundled CLI из
+  сохраняются). На Авроре `sidecar/cli/` запускает подписанный bundled CLI из
   `/opt/app/.../libexec` напрямую (staged-копия не создаётся; старые
   staged-копии, созданные прежней версией, сами не подчищаются).
   Ограничения: для armv7hl Bun CLI не собирается; суммарный RSS desktop+CLI
@@ -873,12 +888,10 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())`
   на 32-битном ARM; нужна правка форка (ветка `aurora`) и синхронный бамп
   пина/пересборка. Ранее (до F8, `6a3472cc`) armv7hl RPM собирался.
-- **База opencode отстаёт от тега/не является релизом:** `avrora`
-  (2026-12-21) стоит на dev-снимке `c2a9b72cb3` (221 коммит в `dev` от
-  общего предка `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит);
-  правило «только по тегам» (`AGENTS.md` §6)
-  действует для следующей синхронизации — перевести `avrora` на релизный
-  тег отдельным этапом с конфликтными адаптациями и проверками.
+- **База opencode синхронизирована с релизным тегом (закрыто 2026-12-21):**
+  `avrora` переведена на `v2.6.6` = `bd15a6c20e7fc1af357e209f5627f184e644c40c`
+  (2026-12-20); проверки host пройдены, RPM/эмулятор/устройство после
+  синхронизации не пересобирались.
 - **Дрейф базы форка от апстрима:** F8 закрыл разрыв — `aurora` содержит
   `upstream/dev` `cec2f02444` (merge `dd132fe741`); дальнейшую синхронизацию
   выполнять при каждом бампе пина Rune в `opencode` и минимум раз в месяц

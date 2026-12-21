@@ -178,6 +178,7 @@ pub fn ensure(
     compiled: Option<Compiled>,
     options: Arc<serde_json::Value>,
     provenance: Option<String>,
+    server: Option<Arc<str>>,
 ) {
     #[cfg(not(target_arch = "wasm32"))]
     if QUIT_PHASE.get() != AppQuitPhase::Running {
@@ -190,7 +191,7 @@ pub fn ensure(
         return;
     }
     let caps = opencode_plugin_runtime::capabilities::CapabilitySet::from_manifest(manifest, tier);
-    let half = Half::new(&manifest.id, Kind::App, tier, caps, options, provenance);
+    let half = Half::new(&manifest.id, Kind::App, tier, caps, options, provenance, server);
     *half.catalogs.borrow_mut() = catalogs;
     let options = vm::options(half.clone()).with_ui(false);
     let compiled = match compiled {
@@ -223,7 +224,10 @@ pub fn ensure(
         let entry = manifest.app.as_deref().unwrap_or("app.js");
         console::push(&manifest.id, LogLevel::Error, &format!("{entry}: {}", e.message));
     }
-    half.adopt(script.vm_id());
+    let vm = script.vm_id();
+    if !half.adopt(vm) || script.error().is_some() {
+        services::store::withdraw_owner(&manifest.id, Kind::App, 0, None);
+    }
     HALVES.with_borrow_mut(|h| {
         h.push(Rc::new(AppHalf {
             script: box_script(script),

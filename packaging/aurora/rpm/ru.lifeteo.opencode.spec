@@ -21,8 +21,8 @@
 %global debug_package %{nil}
 
 Name:           ru.lifeteo.opencode
-Version:        2.6.3
-Release:        4
+Version:        2.6.6
+Release:        1
 Summary:        OpenCode (Rune) для ОС Аврора
 License:        MIT
 URL:            https://github.com/danilvoe/opencode

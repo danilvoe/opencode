@@ -196,7 +196,7 @@ echo "==> сборка opencode-desktop ($RUST_TARGET, $BUILD_MODE, Rune CPU-onl
 [ -f "$DESKTOP_DIR/Cargo.lock" ] || die "не найден lock-файл opencode-desktop: $DESKTOP_DIR/Cargo.lock"
 mkdir -p "$AURORA_BUILD_DIR"
 # Конфиг-патч Cargo не меняет packages/desktop/Cargo.toml и Cargo.lock:
-# 19 прямых git-зависимостей Rune перенаправляются на форк
+# 23 прямые git-зависимости Rune перенаправляются на форк
 # $RUNE_FORK_URL (ветка $RUNE_FORK_BRANCH, закреплённая ревизия $RUNE_FORK_REV),
 # а lock-файл копируется из апстрима в отдельный путь
 # (resolver.lockfile-path), чтобы сохранить версии остальных зависимостей.
@@ -211,11 +211,13 @@ add_rune_patch() {
 add_rune_patch rune
 add_rune_patch rune-codecs
 add_rune_patch rune-core
+add_rune_patch rune-dbus
 add_rune_patch rune-deflate
 add_rune_patch rune-jpeg
 add_rune_patch rune-json
 add_rune_patch rune-markdown
 add_rune_patch rune-text
+add_rune_patch rune-text-raster
 add_rune_patch rune-kit-core
 add_rune_patch rune-theme-opencode
 add_rune_patch rune-i18n
@@ -226,6 +228,8 @@ add_rune_patch rune-notify
 add_rune_patch rune-perf-monitor
 add_rune_patch rune-register
 add_rune_patch rune-psychoscript
+add_rune_patch rune-sha
+add_rune_patch rune-toml
 add_rune_patch rune-update
 cp "$DESKTOP_DIR/Cargo.lock" "$AURORA_BUILD_DIR/Cargo.lock"
 # --export-dynamic нужен для экспорта main (silica-qt5 booster и rpm-validator).

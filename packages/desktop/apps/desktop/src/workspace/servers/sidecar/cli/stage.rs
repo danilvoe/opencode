@@ -7,7 +7,7 @@ use std::time::UNIX_EPOCH;
 
 use opencode_servers::sidecar::ConnectMode;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use rune_sha::Sha256;
 
 use super::{ResolvedCli, executable_name};
 
@@ -248,7 +248,7 @@ fn same_file_meta(a: &fs::Metadata, b: &fs::Metadata) -> bool {
 /// single-pass copy+hash over one open handle (so concurrent replacements cannot mismatch the
 /// fingerprint), with a metadata + 192 KiB sample cache in `stage-cache.json` for large binaries.
 pub(super) fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
-    let data = crate::dirs::data().ok_or_else(|| "App data directory unavailable".to_owned())?;
+    let data = super::super::host::data_dir().ok_or_else(|| "App data directory unavailable".to_owned())?;
     let cli_root = data.join("cli");
     let mut file = File::open(source).map_err(|e| format!("Failed opening bundled CLI: {e}"))?;
     let meta = file.metadata().map_err(|e| format!("Failed reading bundled CLI metadata: {e}"))?;

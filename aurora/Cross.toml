@@ -2,7 +2,7 @@
 #
 # Крейт `opencode-aurora-mvp` зависит от форка Rune
 # https://github.com/danilvoe/rune.git (ветка `aurora`,
-# закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`) через git-зависимость, поэтому
+# закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`) через git-зависимость, поэтому
 # монтирование локального path-каталога не требуется; в контейнере нужен
 # доступ к GitHub/cargo-кэшу.
 [target.armv7-unknown-linux-gnueabihf]

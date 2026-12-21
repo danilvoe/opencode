@@ -343,6 +343,11 @@ fn dialog(r: &Recovery) -> Option<Attempt> {
     }
 }
 
+/// Whether the move-recovery dialog is currently open.
+pub(crate) fn is_open(s: &App) -> bool {
+    s.location.recovery.as_ref().and_then(dialog).is_some()
+}
+
 /// Keep worktree, Esc, the close cross or a press outside: the worktree stays, and so does the
 /// session. A retry or delete still running toasts if it fails.
 pub(crate) fn keep(s: &mut App, tx: &mut Tx) {
@@ -463,7 +468,7 @@ pub fn view(s: &App, p: &Pal, cx: &rune::Cx<App>) -> Vec<El> {
         .clip_soft(0.0)
         .transition(Transition::none())
         .motion(Spring::NONE)
-        .modal(true, |s: &mut App| keep(s, &mut Tx::default()))
+        .modal_tx(true, keep)
         .child(header)
         .child(body);
     widgets::sized_modal("move-recovery", p, widgets::DialogSize::Normal, widgets::Fit::Content, widgets::dialog_window(cx, s.effective_zoom()), dialog)

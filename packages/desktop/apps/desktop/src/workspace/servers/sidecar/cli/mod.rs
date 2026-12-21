@@ -478,7 +478,7 @@ fn command_for_path(path: &Path) -> Vec<String> {
 fn find_official_staged_cli() -> Option<PathBuf> {
     let exe_name = executable_name();
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
-    for dir in crate::dirs::official() {
+    for dir in super::host::official_dirs() {
         let cli_root = dir.join("cli");
         let Ok(entries) = std::fs::read_dir(&cli_root) else { continue };
         for entry in entries.flatten() {
