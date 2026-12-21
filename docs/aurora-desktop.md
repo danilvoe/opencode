@@ -8,7 +8,8 @@ clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и A
 на TrustPhone T1 (Aurora 5.2.2.140, aarch64), §5i — внешний сервер и
 secure-IME F9, §5j — F6: реальный `opencode-desktop` для armv7hl, TLS/DNS/
 pairing и нецелевые платформы, §5m — safe area под вырез камеры на
-эмуляторе и TrustPhone T1). Уровни: **Emulator** (эмулятор
+эмуляторе и TrustPhone T1, §5n — скрытие caption-кнопок Rune на TrustPhone
+T1). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
 aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
 собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
@@ -1664,6 +1665,55 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   бинарник 212 566 832 байт, sha256
   `56bc521835f4f841b81fab1bd24647a6b35a1684258049a7ccac753f5ef21b01`;
   test regular, `rpm-validator -p regular` OK (пустой rpath — warning).
+
+## 5n. 2026-12-21: скрытие caption-кнопок окна Rune на Авроре (Compiled + guardrails, RPM aarch64, Device T1)
+
+**Уровень проверки: Compiled + guardrails 14/14, RPM aarch64 (test
+regular, `rpm-validator -p regular` OK), Device TrustPhone T1 (Aurora
+5.2.2.140, aarch64).**
+
+- Причина: на Авроре Rune в собственной клиентской рамке (`wl_shell` без
+  серверных декораций) рисует три круглые caption-кнопки
+  (свернуть/развернуть/закрыть) над titlebar-строкой OpenCode; на T1 они
+  были видны справа вверху (в зоне safe area выреза камеры). Требование —
+  скрыть все три.
+- Реализовано в `opencode` (форк Rune не менялся):
+  `packages/desktop/apps/desktop/src/shell/view/chrome.rs` — `app_titlebar()`
+  возвращает `Titlebar::new(TITLEBAR_H).controls(false)` только при
+  `cfg!(target_os = "linux") && crate::dirs::running_on_aurora()`, иначе
+  `Titlebar::new(TITLEBAR_H)`; `apps/desktop/src/lib.rs` — `.titlebar(view::app_titlebar())`
+  в `rune_app`. `controls(false)` скрывает кнопки и обнуляет их trailing-инсет,
+  сохраняя высоту titlebar 44 pt, drag/resize-полосы и safe area
+  (`Cx::safe_area()` → `root.pt(top)`). Обычный Linux/Windows/macOS/wasm не
+  меняются.
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release: 1` → `2`;
+  актуальные упоминания `2.6.3-2`/Release 2 обновлены в
+  `packaging/aurora/README.md` и `AURORA_FORK.md`.
+- Сборка aarch64 (host): `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-aarch64
+  AURORA_GHOSTTY_CACHE_DIR=$HOME/.cache/seer/ghostty-vt AURORA_BUILD_JOBS=12 ./build.sh aarch64`
+  — RPM `ru.lifeteo.opencode-2.6.3-2.aarch64.rpm` 217 043 343 байт, sha256
+  `5266f29613c5e63d8801f550631660f404ff2a4c654b8050552bd3a168d9d53b`;
+  бинарник 212 611 888 байт, sha256
+  `02965eed772e1b3b263e77032761fe3f89408f7e34bfae5e75c450c490b46307`;
+  подписан test regular, `rpm-validator -p regular` OK (пустой rpath —
+  warning).
+- T1: `audb package install ...2.6.3-2.aarch64.rpm` вернул SSH-таймаут, но
+  пакет установился (`/opt/app/ru.lifeteo.opencode/2.6.3-2/bin/ru.lifeteo.opencode`
+  sha256 `02965eed…` совпал, `current -> 2.6.3-2`, права и данные
+  сохранились). Запуск `audb app launch`: кнопок в правом верхнем углу нет;
+  titlebar-строка «≡ / Сессия / 3» осталась на `y≈123 px` ниже выреза
+  (`x=31..94, y=0..80`), панель — на `y≈168 px` (safe area 40 pt/80 px
+  сохранена); тап по «≡» (66,123) открывает боковое меню «OpenCode/Файл/
+  Правка/Вид/Переход/Окно/Справка» ниже выреза (верх `y≈160 px`), камерой не
+  перекрывается.
+- Ограничения: в popped-out Settings и на экране подключения нет собственных
+  кнопок закрытия/назад — после скрытия caption-кнопок их закрытие остаётся
+  системным средствам/остановке процесса (системный жест на T1 не
+  проверялся); aux-окна плагинов (`plugin_host/aux_windows/host.rs`,
+  `rune::App::new` без `.titlebar`) по-прежнему получают 36 pt системную
+  полосу Rune с тремя кнопками и в правку не входят.
+- После проверки приложение остановлено, пакет `2.6.3-2` оставлен
+  установленным, временные файлы и target-каталог удалены.
 
 ## 6. Ограничения и блокеры
 

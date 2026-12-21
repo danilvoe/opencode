@@ -2490,3 +2490,113 @@ TrustPhone T1 (Aurora 5.2.2.140, aarch64).**
 ### Открыто
 
 - MVK-T2101/5.1.6/armv7hl не проверялись.
+
+## 2026-12-21 — скрытие трёх caption-кнопок окна Rune на Авроре (Compiled + guardrails, RPM aarch64, Device T1)
+
+**Уровень проверки: Compiled + guardrails 14/14, RPM aarch64 (подпись
+test regular, `rpm-validator -p regular` OK), Device TrustPhone T1
+(Aurora 5.2.2.140, aarch64).**
+
+### Причина
+
+- На Авроре композитор не даёт серверных декораций (`wl_shell`, нет
+  `xdg-decoration`/`xdg_wm_base`), поэтому Rune включает собственную
+  клиентскую рамку (`own_frame`) и для окна с `App::titlebar` рисует поверх
+  верхней части окна три круглые caption-кнопки (свернуть/развернуть/закрыть).
+  На T1 они видны справа вверху — в полосе safe area выреза камеры над
+  titlebar-строкой OpenCode. Требование оператора — скрыть все три.
+- Safe area выреза камеры (`RUNE_AURORA_SAFE_AREA`, `cutout_area height=80`,
+  `safe_area=[80,0,0,0]` → `Cx::safe_area()` → `root.pt(top)` в
+  `shell/view/mod.rs`) уже реализована в форке Rune (`40ebe2d543`/
+  `3ffeb932d9`, см. запись выше); её нужно сохранить, а titlebar/боковое меню
+  («≡») не должны попадать под камеру.
+
+### Реализовано в `opencode` (ветка `avrora`, без правок форка Rune)
+
+- `packages/desktop/apps/desktop/src/shell/view/chrome.rs`: добавлена
+  `pub(crate) fn app_titlebar() -> Titlebar` — при
+  `cfg!(target_os = "linux") && crate::dirs::running_on_aurora()` возвращает
+  `Titlebar::new(TITLEBAR_H).controls(false)`, иначе
+  `Titlebar::new(TITLEBAR_H)`. Обычный Linux/Windows/macOS/wasm не меняются;
+  `Titlebar::controls(bool)` есть и в апстрим-пине `e0f37acc`, и в форке
+  `3ffeb932`.
+- `packages/desktop/apps/desktop/src/lib.rs`: в `rune_app` вызов
+  `.titlebar(rune::Titlebar::new(view::TITLEBAR_H))` заменён на
+  `.titlebar(view::app_titlebar())` (действует для главного окна, нового окна,
+  popped-out Settings и экрана подключения — все создаются через `rune_app`).
+- В форке Rune `linux_caption` выставляет `Caption.hidden = hidden ||
+  !titlebar.has_controls()`, `Caption::buttons()` пуст → ширина кнопок и
+  `ChromeInsets.trailing` = 0; `TitlebarSet::over` сохраняет `controls(false)`
+  при поframe-`cx.titlebar_height(...)`. `ChromeInsets.height` остаётся 44 pt
+  (`own_frame`), поэтому `caption_row`, высота titlebar, drag/resize-полосы,
+  двойной клик и `Cx::safe_area()` → `root.pt(top)` не меняются.
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release: 1` → `2`
+  (переустановка поверх `2.6.3-1` через APM). Актуальные упоминания
+  `2.6.3-2`/Release 2 обновлены в `packaging/aurora/README.md` и
+  `AURORA_FORK.md`; исторические записи с `2.6.3-1` не переписывались.
+- `AURORA_FORK.md`: добавлена строка `shell/view/chrome.rs`, обновлена строка
+  `lib.rs` и зафиксировано ограничение по окнам.
+
+### Ревью
+
+- Независимый ревьюер (read-only): blocker'ов нет, `git diff --check` чист,
+  `chrome.rs` — 255 строк, `lib.rs` — 789 (лимит 800). Minor: неточный
+  комментарий в `chrome.rs` исправлен (кнопки рисуются над titlebar-строкой,
+  `controls(false)` обнуляет их trailing-инсет).
+- Major (принято как ограничение, требование «скрыть все три» выполнено):
+  в popped-out Settings и на экране подключения нет собственных кнопок
+  закрытия/назад, поэтому после скрытия caption-кнопок их можно закрыть только
+  системными средствами/остановкой процесса; системный жест закрытия на T1 в
+  этой сессии не проверялся.
+- Minor (вне объёма): aux-окна плагинов (`plugin_host/aux_windows/host.rs`,
+  `rune::App::new` без `.titlebar`) на Авроре по-прежнему получают 36 pt
+  системную полосу Rune с тремя кнопками; зафиксировано в `AURORA_FORK.md`.
+
+### Проверки (Compiled + guardrails)
+
+- `cd opencode/packages/desktop && cargo check -p opencode-desktop` — OK
+  (только предсуществующие предупреждения `opencode-feature-timeline-extras`
+  и `plugin_host`).
+- `cd opencode/packages/desktop && ./scripts/guardrails.sh` — 14/14 passed
+  (13.4 с).
+
+### Сборка aarch64 (host)
+
+- Команда:
+  `AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-aarch64 AURORA_GHOSTTY_CACHE_DIR=$HOME/.cache/seer/ghostty-vt AURORA_BUILD_JOBS=12 ./build.sh aarch64`
+  (форк Rune `aurora@3ffeb932d9a5f37677eeecbaeabf8180b0e00755` через
+  config-патч Cargo; `opencode-cli` 2.6.3 linux-arm64 загружен в
+  `.aurora-build/opencode-cli-aarch64`).
+- Бинарник после strip: 212 611 888 байт, sha256
+  `02965eed772e1b3b263e77032761fe3f89408f7e34bfae5e75c450c490b46307`.
+- RPM: `ru.lifeteo.opencode-2.6.3-2.aarch64.rpm` 217 043 343 байт, sha256
+  `5266f29613c5e63d8801f550631660f404ff2a4c654b8050552bd3a168d9d53b`;
+  подписан `rpmsign-external` (test regular, Key ID `1d8521d0…`);
+  `rpm-validator -p regular` — OK (единственное замечание — пустой `rpath`).
+
+### TrustPhone T1 (Device)
+
+- Установка: `audb --device phone package install ...2.6.3-2.aarch64.rpm`
+  вернула ошибку SSH-таймаута, но пакет установился:
+  `/opt/app/ru.lifeteo.opencode/2.6.3-2/bin/ru.lifeteo.opencode` sha256
+  `02965eed…` совпал с собранным, `current -> 2.6.3-2`, права
+  `Internet`/`UserDirs` и данные приложения (`~/.local/share/ru.lifeteo/opencode`)
+  сохранились.
+- Запуск `audb --device phone app launch ru.lifeteo.opencode` (PID 11680):
+  - скриншот 720×1600 до правки: три круглые кнопки справа вверху
+    (`y≈20–60 px`, в зоне выреза/статус-бара);
+  - скриншот 720×1600 после правки: кнопок нет, верхняя зона справа пустая;
+    titlebar-строка «≡ / Сессия / 3» на прежней высоте (`y≈123 px`, ниже
+    выреза `x=31..94, y=0..80`), панель начинается на `y≈168 px` —
+    safe area 40 pt (80 px) сохранена;
+  - тап по «≡» (66,123) открывает боковое меню «OpenCode/Файл/Правка/Вид/
+    Переход/Окно/Справка» ниже зоны выреза (верх меню `y≈160 px`), камерой не
+    перекрывается, пункты видны и работают.
+- После проверки приложение остановлено (`stopped: true`); новых файлов в
+  `~/Pictures/Screenshots` на T1 нет.
+
+### Очистка
+
+- Удалены временные скриншоты/логи проверки и target-каталог
+  `/tmp/aurora-target-aarch64`; пакет `2.6.3-2` оставлен установленным на T1,
+  приложение не запущено. Ключи/сертификаты не печатались.

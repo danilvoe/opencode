@@ -22,7 +22,7 @@
 
 Name:           ru.lifeteo.opencode
 Version:        2.6.3
-Release:        1
+Release:        2
 Summary:        OpenCode (Rune) для ОС Аврора
 License:        MIT
 URL:            https://github.com/danilvoe/opencode

@@ -33,7 +33,10 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 (F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
 `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` — и
 safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, проверена
-на эмуляторе x86_64 и TrustPhone T1;
+на эмуляторе x86_64 и TrustPhone T1; 2026-12-21 скрыты все три
+caption-кнопки Rune на Авроре (`Titlebar::controls(false)` в
+`shell/view/chrome.rs`/`lib.rs`), Release 2, RPM `2.6.3-2` проверен на T1:
+кнопок нет, titlebar/«≡» и боковое меню ниже выреза камеры;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
@@ -627,8 +630,10 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    (§5h: 720×1600, UI 2×, статусбар скрыт, `qt_surface_extension`, тач,
    меню, второе окно, `theme_pixel_ratio=1.25`/`cutout_area` учтены как
    факт; 2026-12-21 safe area выреза камеры из dconf реализована в форке
-   `40ebe2d543`/`3ffeb932d9` и проверена на эмуляторе x86_64; остаётся
-   Device-проверка на T1 после подключения устройства и MVK-T2101 (5.1.6/armv7hl, другой рендер/нет Vulkan,
+   `40ebe2d543`/`3ffeb932d9` и проверена на эмуляторе x86_64 и T1; скрыты
+   caption-кнопки Rune (по умолчанию в popped-out Settings/экране подключения
+   своих кнопок закрытия нет, aux-окна плагинов не затронуты); остаётся
+   MVK-T2101 (5.1.6/armv7hl, другой рендер/нет Vulkan,
    высота статусбара/safe-area, `theme_pixel_ratio`); copy/paste в UI
    opencode проверен 2026-12-20, включая внешнюю вставку из
    `wl_data_source`-probe на эмуляторе и запись в Notes на T1; второе/

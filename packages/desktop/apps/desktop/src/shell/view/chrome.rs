@@ -22,6 +22,18 @@ use crate::layout_state::TabLayout;
 /// window's controls in and nothing under a native frame; the session header's 48pt line on macOS.
 pub(crate) const TITLEBAR_H: f32 = if cfg!(any(target_os = "windows", target_os = "linux")) { 44.0 } else { 48.0 };
 
+/// The titlebar the window declares at launch (`App::titlebar`). On Aurora OS Rune's own frame
+/// draws its caption buttons at the top of the window above our titlebar row, so hide them
+/// (`controls(false)`, which also zeroes their trailing inset); the titlebar height inset, its
+/// drag/resize bands and the camera cutout's safe area stay unchanged.
+pub(crate) fn app_titlebar() -> Titlebar {
+    if cfg!(target_os = "linux") && crate::dirs::running_on_aurora() {
+        Titlebar::new(TITLEBAR_H).controls(false)
+    } else {
+        Titlebar::new(TITLEBAR_H)
+    }
+}
+
 /// Windows keeps a titlebar row of its own above the sidebar and panels in every layout.
 const WINDOWS: bool = cfg!(target_os = "windows");
 
