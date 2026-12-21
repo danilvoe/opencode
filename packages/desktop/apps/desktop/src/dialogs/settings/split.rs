@@ -269,7 +269,12 @@ fn plugin_sections_for_page_impl(s: &App, p: &Pal, page_id: &str) -> Vec<El> {
 }
 
 fn about_info_impl(s: &App) -> AboutInfo {
-    AboutInfo { version: crate::updater::display_version(s), other_contributors: about_other_contributors(s) }
+    AboutInfo {
+        version: crate::updater::display_version(s),
+        build_number: crate::updater::build_number().unwrap_or_default().to_owned(),
+        aurora_fork: crate::dirs::running_on_aurora(),
+        other_contributors: about_other_contributors(s),
+    }
 }
 
 fn spawn_job_impl(s: &mut App, job: SettingsJob) {
@@ -587,7 +592,10 @@ pub(super) fn developer_section(s: &App, p: &Pal) -> Option<El> {
     ready_module(s).and_then(|m| (m.developer_section)(s, p))
 }
 pub(super) fn about_info(s: &App) -> AboutInfo {
-    ready_module(s).map_or_else(|| AboutInfo { version: String::new(), other_contributors: 0 }, |m| (m.about_info)(s))
+    ready_module(s).map_or_else(
+        || AboutInfo { version: String::new(), build_number: String::new(), aurora_fork: false, other_contributors: 0 },
+        |m| (m.about_info)(s),
+    )
 }
 pub(super) fn on_wordmark_tick(s: &App, now: f64, letters: &str) {
     if let Some(m) = ready_module(s) { (m.on_wordmark_tick)(now, letters); }

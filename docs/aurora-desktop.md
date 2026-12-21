@@ -2005,6 +2005,88 @@ armv7hl по-прежнему заблокирована известной ош
 `ru.lifeteo.opencode-2.6.6-2.{x86_64,aarch64}.rpm` оставлены в
 `packaging/aurora/.rpmbuild/RPMS/`.
 
+## 5r. 2026-12-21: версия и номер сборки в About и пометка неофициального форка (Compiled + guardrails, RPM, Emulator x86_64, Device T1)
+
+Уровни: **Compiled + guardrails** (host), **RPM x86_64/aarch64**, **Emulator**
+(AuroraOS-5.2.0.180, x86_64), **Device** (TrustPhone T1, Aurora 5.2.2.140,
+aarch64).
+
+### Причина и изменения
+
+- В Settings › About показывалось `Версия 0.0.1`: страница берёт
+  `build_version()` desktop-бинарника (`OPENCODE_RUNE_VERSION`, иначе
+  `CARGO_PKG_VERSION` = `0.0.1`), а `packaging/aurora/build.sh` использовал
+  `PRODUCT_VERSION` только для RPM/CLI и не передавал его в сборку desktop.
+- `build.sh` экспортирует `OPENCODE_RUNE_VERSION="$PRODUCT_VERSION"` и
+  `OPENCODE_RUNE_BUILD_NUMBER="$RPM_RELEASE"`; `Cross.toml` пропускает обе
+  переменные для aarch64/armv7hl; `apps/desktop/build.rs` отслеживает
+  `OPENCODE_RUNE_BUILD_NUMBER`; `updater::build_number()` возвращает номер
+  сборки порта.
+- `AboutInfo` (`features/settings/src/host/dto.rs`) получил `build_number` и
+  `aurora_fork`; `dialogs/settings/split.rs` заполняет их из
+  `updater::build_number()` и `dirs::running_on_aurora()` (fallback — пусто/
+  false); `about.rs` показывает `Версия {version}-{build_number}` (сейчас
+  `Версия 2.6.6-3`, без номера — прежний формат) и только на Авроре
+  центрированную некликабельную строку «Неофициальный форк для ОС Аврора —
+  неофициальная сборка от https://opencode.ai/» (EN: «Unofficial fork for
+  Aurora OS — not an official build from https://opencode.ai/»); hash
+  страницы About в `shell.rs` учитывает новые поля; строки
+  `rune.settings.about.auroraFork` добавлены в `locales/rune/en.json` и
+  `ru.json`. Обычный Linux/Windows/macOS/wasm строку не показывают.
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release: 2` → `3`.
+
+### Сборка и артефакты
+
+- x86_64: main 236 039 808 байт, sha256
+  `a2d53b11a707754d2172d8a4bcff9145f336fb32b14ff91280f7726821cabbaf`;
+  RPM `ru.lifeteo.opencode-2.6.6-3.x86_64.rpm` 227 665 008 байт, sha256
+  `115d8c5a320bf87705b3e3aeb5bc273c89b37a659de6dd47f6569846d9aca141`
+  (после cross-сборки aarch64 пересобран `./build.sh x86_64` для сохранения
+  обоих RPM; main sha256 не изменился и совпадает с установленным на
+  эмуляторе).
+- aarch64: main 214 671 664 байта, sha256
+  `e8c02563ab5ffe99516f64ca2f8e42c02db7192322baacc331866b2bccb31454`;
+  RPM `ru.lifeteo.opencode-2.6.6-3.aarch64.rpm` 222 067 903 байта, sha256
+  `7a80816bdcfbdc260734f00acd0a70a71933a711afc16370e15860bcdde1d0f1`.
+- Оба RPM подписаны test regular (`Key ID 1d8521d0…`), `rpm-validator -p
+  regular` — OK (warning пустого rpath); `opencode-cli` в обоих —
+  `opencode v2.6.6`.
+
+### Emulator (x86_64)
+
+- `audb --device emulator package install` → `installed: true, verified:
+  true`, `rpm: 2.6.6-3`; sha256 установленного main совпал с собранным,
+  `opencode-cli --version` → `opencode v2.6.6`.
+- Запуск через `audb app launch` и с иконки Home (карточка OpenCode) открывает
+  окно; однократно после обновления показано окно «Примечания к выпуску»,
+  закрыто.
+- Settings › «О нас»: `Версия 2.6.6-3`; под лицензией — строка
+  «Неофициальный форк для ОС Аврора — неофициальная сборка от
+  https://opencode.ai/» (в 3 строки, по центру). Тап по версии показывает
+  «Скопировано»; глобальный clipboard эмулятора через `audb` недоступен.
+
+### Device TrustPhone T1 (Aurora 5.2.2.140, aarch64)
+
+- `audb --device phone package install` → `installed: true, verified: true`,
+  `rpm: 2.6.6-3`; sha256 установленного main совпал с собранным,
+  `opencode-cli --version` → `opencode v2.6.6`.
+- Запуск через `audb` и с иконки (поиск «OpenCode» в сетке приложений, тап по
+  иконке, PID 1866) открывает окно; после обновления показано «Примечания к
+  выпуску», закрыто.
+- Settings › «О нас»: `Версия 2.6.6-3` и та же строка о неофициальном форке.
+  Тап по версии показывает «Скопировано»; в подсказке буфера Maliit
+  отобразилось `Версия 2.6.6-3` (подтверждение скопированного значения).
+- Логи приложения без `panic`; приложение остановлено, устройство возвращено
+  на Home.
+
+### Очистка
+
+Временные `target`-каталоги (`aurora/target-desktop`,
+`aurora/target-cross-aarch64`), `packaging/aurora/.aurora-build/`, `bin/`,
+скриншоты и логи удалены; итоговые RPM
+`ru.lifeteo.opencode-2.6.6-3.{x86_64,aarch64}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`; эмулятор остановлен.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал

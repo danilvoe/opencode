@@ -171,6 +171,10 @@ fi
 if [ "$RPM_VERSION" != "$PRODUCT_VERSION" ]; then
     die "Version в spec ($RPM_VERSION) не совпадает с версией продукта из opencode/package.json ($PRODUCT_VERSION): обновите Version/Release в $SPEC_FILE"
 fi
+# Версия и номер сборки порта для десктопного бинарника (передаются в cargo
+# через окружение; для cross — через passthrough в Cross.toml).
+export OPENCODE_RUNE_VERSION="$PRODUCT_VERSION"
+export OPENCODE_RUNE_BUILD_NUMBER="$RPM_RELEASE"
 if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
     [ -f "$CLI_PACKAGE_JSON" ] || die "не найден $CLI_PACKAGE_JSON для определения версии CLI"
     CLI_PRODUCT_VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CLI_PACKAGE_JSON" | head -n1)"

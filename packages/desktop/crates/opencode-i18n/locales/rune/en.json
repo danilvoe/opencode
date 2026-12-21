@@ -534,6 +534,7 @@
   "rune.session.status.waitingSubagent": "Waiting for subagent",
   "rune.session.status.waitingSubagents": "Waiting for subagents",
   "rune.session.untitled": "Untitled session",
+  "rune.settings.about.auroraFork": "Unofficial fork for Aurora OS — not an official build from https://opencode.ai/",
   "rune.settings.developer.rewind.title": "Rewind",
   "rune.settings.developer.title": "Developer",
   "rune.settings.experimental.row.readability.description": "Narrower prose measure, calmer inline code, and tuned typography and table spacing.",

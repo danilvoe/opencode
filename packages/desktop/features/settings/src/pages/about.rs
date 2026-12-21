@@ -70,6 +70,7 @@ fn credit_line<H: SettingsHost + 'static>(p: &Pal, key: &str, words: String, ent
 pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
     let info = s.about_info();
     let version = if info.version.is_empty() { crate::build_version().to_owned() } else { info.version };
+    let version = if info.build_number.is_empty() { version } else { format!("{version}-{}", info.build_number) };
     let label = t!("settings.about.version", version = version);
     let copied = s.is_copied("settings-about-version");
     let copy = label.clone();
@@ -123,10 +124,10 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
                         .group_opacity(0.0, 1.0),
                 ),
         );
-    build_about_page::<H>(s, p, info.other_contributors, version_button, site, notices)
+    build_about_page::<H>(s, p, info.other_contributors, info.aurora_fork, version_button, site, notices)
 }
 
-fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, version_button: El, site: El, notices: El) -> El {
+fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, aurora_fork: bool, version_button: El, site: El, notices: El) -> El {
     let line = |key: &str, words: &str, faint: bool| {
         text(words.to_owned())
             .key(key.to_owned())
@@ -158,7 +159,15 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
         .pb(80.0)
         .gap(24.0)
         .items_center()
-        .child(col().key("settings-about-intro").items_center().gap(14.0).child(version_button).child(line("license", t!("settings.about.license"), false)))
+        .child(
+            col()
+                .key("settings-about-intro")
+                .items_center()
+                .gap(14.0)
+                .child(version_button)
+                .child(line("license", t!("settings.about.license"), false))
+                .children(aurora_fork.then(|| line("aurora-fork", t!("rune.settings.about.auroraFork"), true))),
+        )
         .child(wordmark)
         .child(
             col()

@@ -610,6 +610,11 @@ pub fn build_version() -> &'static str {
     }
 }
 
+/// This build's port build number: `OPENCODE_RUNE_BUILD_NUMBER`, when non-empty.
+pub fn build_number() -> Option<&'static str> {
+    option_env!("OPENCODE_RUNE_BUILD_NUMBER").filter(|n| !n.is_empty())
+}
+
 /// The commit this build was made from (`build.rs`), when known. Kept in `.rdata` as
 /// `{"sha":"<commit>"}` for binary provenance checks.
 pub fn build_commit() -> Option<&'static str> {

@@ -120,10 +120,12 @@ impl ServerEntry {
     }
 }
 
-/// Version and contributor count shown on Settings › About.
+/// Version, port build number, Aurora fork flag and contributor count shown on Settings › About.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AboutInfo {
     pub version: String,
+    pub build_number: String,
+    pub aurora_fork: bool,
     pub other_contributors: u32,
 }
 
@@ -131,6 +133,8 @@ impl Default for AboutInfo {
     fn default() -> Self {
         Self {
             version: build_version().to_owned(),
+            build_number: String::new(),
+            aurora_fork: false,
             other_contributors: pages::about::FALLBACK_OTHERS,
         }
     }

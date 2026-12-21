@@ -318,6 +318,8 @@ fn content_region_inputs(s: &dyn SettingsHost, p: &Pal, page: &Page, frame: &Fra
             let info = s.about_info();
             (
                 &info.version,
+                &info.build_number,
+                info.aurora_fork,
                 info.other_contributors,
                 opencode_ui::scroller::gutter("settings-about-notices") > 0.0,
             )

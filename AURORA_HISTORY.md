@@ -2993,3 +2993,104 @@ denied (os error 13)`) и `OpenURI` каталога на T1 (`ru.omp.filemanage
 `ru.lifeteo.opencode-2.6.6-2.{x86_64,aarch64}.rpm` оставлены в
 `packaging/aurora/.rpmbuild/RPMS/`; пакет 2.6.6-2 оставлен установленным на
 эмуляторе и T1. Ключи/сертификаты подписи не печатались.
+
+## 2026-12-21 — версия и номер сборки в About, строка о неофициальном форке (Compiled + guardrails, RPM, Emulator x86_64, Device T1)
+
+Уровни: **Compiled + guardrails** (host), **RPM x86_64/aarch64**,
+**Emulator** (AuroraOS-5.2.0.180, x86_64), **Device** (TrustPhone T1,
+Aurora 5.2.2.140, aarch64).
+
+### Причина и изменения
+
+- About показывал `Версия 0.0.1`, потому что брал `build_version()`
+  desktop-бинарника (`OPENCODE_RUNE_VERSION`, иначе `CARGO_PKG_VERSION` =
+  `0.0.1`), а `packaging/aurora/build.sh` использовал `PRODUCT_VERSION`
+  только для RPM/CLI и не передавал его в desktop-сборку.
+- `packaging/aurora/build.sh`: экспортируются
+  `OPENCODE_RUNE_VERSION="$PRODUCT_VERSION"` и
+  `OPENCODE_RUNE_BUILD_NUMBER="$RPM_RELEASE"`; `Cross.toml` пропускает обе
+  переменные для `aarch64-unknown-linux-gnu` и
+  `armv7-unknown-linux-gnueabihf`.
+- `apps/desktop/build.rs`: `rerun-if-env-changed=OPENCODE_RUNE_BUILD_NUMBER`.
+  `apps/desktop/src/surfaces/updater.rs`: `build_number()` (непустой env,
+  иначе `None`).
+- `features/settings/src/host/dto.rs`: `AboutInfo::{build_number, aurora_fork}`;
+  `apps/desktop/src/dialogs/settings/split.rs` заполняет их из
+  `updater::build_number()` и `dirs::running_on_aurora()` (fallback — пусто/
+  false); `features/settings/src/shell.rs` учитывает новые поля в hash
+  страницы About.
+- `features/settings/src/pages/about.rs`: при непустом `build_number` версия
+  выводится как `{version}-{build_number}` (`Версия 2.6.6-3`; без номера —
+  прежний вид); только при `aurora_fork` под лицензией показывается
+  некликабельная центрированная строка
+  «Неофициальный форк для ОС Аврора — неофициальная сборка от
+  https://opencode.ai/» (EN-аналог). Ключ
+  `rune.settings.about.auroraFork` добавлен в
+  `crates/opencode-i18n/locales/rune/{en,ru}.json`.
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release: 2` → `3`;
+  `packaging/aurora/README.md`: примеры `2.6.6-2` → `2.6.6-3`.
+- Политика «без тестов» и guardrails соблюдены; `unsafe`/секретов/личных
+  путей нет; `updater.rs` 797 строк (лимит 800), `about.rs` 574.
+
+### Проверки host
+
+- `cargo check -p opencode-desktop --locked` — OK (9 пре-существующих
+  предупреждений в upstream-файлах, ошибок нет).
+- `scripts/guardrails.sh` — 14/14 passed; `bash -n
+  packaging/aurora/build.sh` — OK; `python3 -m json.tool` для rune-локалей —
+  OK; `git diff --check` — чисто.
+- Независимое ревью: blocker/major нет; исправлены minor: орфография
+  «неофициальная сборка» в `ru.json` и устаревший doc-комментарий `AboutInfo`;
+  замечания про fallback/документацию учтены (fallback на native
+  недостижим; журнал обновлён).
+
+### Сборка и артефакты
+
+- x86_64: main после strip 236 039 808 байт, sha256
+  `a2d53b11a707754d2172d8a4bcff9145f336fb32b14ff91280f7726821cabbaf`;
+  RPM `ru.lifeteo.opencode-2.6.6-3.x86_64.rpm` 227 665 008 байт, sha256
+  `115d8c5a320bf87705b3e3aeb5bc273c89b37a659de6dd47f6569846d9aca141`.
+- aarch64: main после strip 214 671 664 байта, sha256
+  `e8c02563ab5ffe99516f64ca2f8e42c02db7192322baacc331866b2bccb31454`;
+  RPM `ru.lifeteo.opencode-2.6.6-3.aarch64.rpm` 222 067 903 байта, sha256
+  `7a80816bdcfbdc260734f00acd0a70a71933a711afc16370e15860bcdde1d0f1`.
+- Оба RPM подписаны test regular (`Key ID 1d8521d0…`), `rpm-validator -p
+  regular` — OK (warning пустого rpath); `opencode-cli` — `opencode v2.6.6`.
+  После cross-сборки aarch64 (её `build.sh` очищает `.rpmbuild`) x86_64 RPM
+  пересобран `./build.sh x86_64` и сохранён рядом с aarch64; main sha256
+  x86_64 не изменился.
+
+### Emulator (x86_64)
+
+- `audb --device emulator package install` → `installed: true, verified:
+  true`, `rpm: 2.6.6-3`; sha256 установленного main совпал с собранным,
+  `opencode-cli --version` → `opencode v2.6.6`.
+- Запуск через `audb app launch` и с иконки Home (карточка OpenCode) открывает
+  окно (PID 1810); после обновления однократно показано «Примечания к
+  выпуску», закрыто.
+- Settings › «О нас»: `Версия 2.6.6-3`, под лицензией — строка
+  «Неофициальный форк для ОС Аврора — неофициальная сборка от
+  https://opencode.ai/» (3 строки). Тап по версии показывает «Скопировано»;
+  глобальный clipboard эмулятора через `audb` недоступен.
+
+### Device TrustPhone T1 (Aurora 5.2.2.140, aarch64)
+
+- `audb --device phone package install` → `installed: true, verified: true`,
+  `rpm: 2.6.6-3`; sha256 установленного main совпал с собранным,
+  `opencode-cli --version` → `opencode v2.6.6`.
+- Запуск через `audb` и с иконки (поиск «OpenCode» в сетке приложений, тап по
+  иконке, PID 1866) открывает окно; после обновления показано «Примечания к
+  выпуску», закрыто.
+- Settings › «О нас»: `Версия 2.6.6-3` и та же строка о неофициальном форке.
+  Тап по версии показывает «Скопировано»; в подсказке буфера Maliit
+  отобразилось `Версия 2.6.6-3` (подтверждение скопированного значения).
+- Логи приложения без `panic`; приложение остановлено, устройство возвращено
+  на Home.
+
+### Очистка
+
+Временные `aurora/target-desktop`, `aurora/target-cross-aarch64`,
+`packaging/aurora/.aurora-build/`, `packaging/aurora/bin/`, скриншоты и логи
+удалены; итоговые RPM `ru.lifeteo.opencode-2.6.6-3.{x86_64,aarch64}.rpm`
+оставлены в `packaging/aurora/.rpmbuild/RPMS/`; эмулятор остановлен; ключи и
+сертификаты не печатались.

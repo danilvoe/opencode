@@ -198,6 +198,26 @@ whitelisted (ключи/known_hosts из домашнего `.ssh` не испо
 менеджера); подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md`
 §5q.
 
+2026-12-21 (Release 3, **Compiled + guardrails, RPM x86_64/aarch64, Emulator
+x86_64, Device TrustPhone T1**): исправлен вывод версии в Settings › About.
+Причина `0.0.1`: About брал `build_version()` desktop-бинарника
+(`OPENCODE_RUNE_VERSION` или `CARGO_PKG_VERSION`), а `build.sh` передавал
+`PRODUCT_VERSION` только в RPM/CLI. Теперь `build.sh` экспортирует
+`OPENCODE_RUNE_VERSION=$PRODUCT_VERSION` и
+`OPENCODE_RUNE_BUILD_NUMBER=$RPM_RELEASE` (обе добавлены в `passthrough`
+`Cross.toml` для aarch64/armv7hl), `build.rs` отслеживает новую env,
+`updater::build_number()` отдаёт номер сборки, `AboutInfo` получил
+`build_number` и `aurora_fork` (из `updater::build_number()` и
+`dirs::running_on_aurora()`). About показывает `Версия 2.6.6-3` (без номера
+сборки — прежний формат) и только на Авроре некликабельную строку
+«Неофициальный форк для ОС Аврора — неофициальная сборка от
+https://opencode.ai/» (EN-аналог; ключ `rune.settings.about.auroraFork` в
+rune-локалях); hash страницы About учитывает новые поля. Release в spec
+поднят `2`→`3`; RPM `ru.lifeteo.opencode-2.6.6-3.{x86_64,aarch64}.rpm`
+собраны/подписаны/провалидированы и проверены на эмуляторе и TrustPhone T1
+(About, копирование, запуск через `audb` и с иконки); подробности —
+`AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5r.
+
 ## Цель этапа M0 (спайк)
 
 Ответить на вопрос: работает ли фреймворк Rune на ОС Аврора вообще, и можно
@@ -933,8 +953,8 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   `40ebe2d543`/`3ffeb932d9`; Maliit hide/tap — `2ce10f6b44`; `openDirectory`
   для каталогов — `f3b348d6b6`). Пин обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  Release 2 RPM `2.6.6-2` x86_64/aarch64 собран/подписан/провалидирован и
-  проверен на эмуляторе и T1 (§5q); armv7hl `ssh` собран, полный armv7hl
+  Release 3 RPM `2.6.6-3` x86_64/aarch64 собран/подписан/провалидирован и
+  проверен на эмуляторе и T1 (§5r; ранее Release 2 — §5q); armv7hl `ssh` собран, полный armv7hl
   RPM не собирался (известный блокер `rune-staging/src/owned.rs:27`).
 - **armv7hl не собирается после F8:** `./build.sh armv7hl` падает на
   компиляции форка Rune — `crates/rune-staging/src/owned.rs:27`
