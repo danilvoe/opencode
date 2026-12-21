@@ -4,13 +4,17 @@
 появления отличий; статусы: `нет`, `появилось — перейти`, `заменено`,
 `оставляем: причина`.
 
-Обновлено: 2026-12-21 (скрытие caption-кнопок Rune на Авроре
+Обновлено: 2026-12-21 (Maliit-клавиатура после жеста скрытия остаётся скрытой
+до reset/смены purpose, а тап по редактируемому полю возвращает её на
+Авроре — коммит форка `2ce10f6b44`, пин обновлён на `2ce10f6b44…`, Release 3,
+проверено на эмуляторе x86_64 и TrustPhone T1; скрытие caption-кнопок Rune
+на Авроре
 `Titlebar::controls(false)` в `shell/view/chrome.rs`/`lib.rs`, Release 2,
 проверено на TrustPhone T1; safe area выреза камеры по dconf — коммиты форка
-`40ebe2d543`/`3ffeb932d9`, пин обновлён на `3ffeb932d9…`, проверено на эмуляторе x86_64 и TrustPhone T1; F8 — синхронизация
+`40ebe2d543`/`3ffeb932d9`, пин обновлён на `2ce10f6b44…`, проверено на эмуляторе x86_64 и TrustPhone T1; F8 — синхронизация
 форка Rune с `upstream/dev` `cec2f02444`, merge-коммит `dd132fe741`;
 нумерация RPM `ru.lifeteo.opencode`: Version 2.6.3 из `opencode/package.json`,
-Release 2 вручную — номер сборки порта; ранее 2026-12-20 — реальный `opencode-desktop` на эмуляторе
+Release 3 вручную — номер сборки порта; ранее 2026-12-20 — реальный `opencode-desktop` на эмуляторе
 AuroraOS-5.2.0.180: патч форка Rune F2/F3 и F4 — окно 720×1600, UI 2×,
 `qt_surface_extension`; доступ к пользовательским каталогам `UserDirs`,
 XDG-пути песочницы в whitelisted-каталогах и встроенный `opencode-cli`
@@ -63,9 +67,9 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`). | появилось — спайк MVP (обновлено 2026-12-21) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`). | появилось — спайк MVP (обновлено 2026-12-21) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. С 2026-12-20 веткой `armv7hl` не используется (реальный desktop собирается через `packaging/aurora/Cross.toml` + `packaging/aurora/Dockerfile.armv7hl`). | появилось — спайк MVP (обновлено 2026-12-20) |
-| `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** и **armv7hl** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`/`Dockerfile.armv7hl`, образы `opencode-aurora-aarch64`/`opencode-aurora-armv7hl`; linker `aarch64-linux-gnu-gcc-12`/`arm-linux-gnueabihf-gcc-12`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf`, для armv7hl — `arm-linux-gnueabihf-strip`); подтягивает/кэширует `opencode-cli` 2.6.3 по архитектуре только для x86_64/aarch64 (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64/armv7hl — кросс-strip в образе); на **armv7hl** `opencode-cli` не входит (Bun CLI для armv7hl не собирается — только внешний сервер). spec `ru.lifeteo.opencode` (Version 2.6.3 — продуктовая версия из `opencode/package.json`, Release 2 — вручную задаваемый номер сборки порта: +1 на новую сборку, сброс в 1 при смене Version; `build.sh` сверяет Version с `opencode/package.json` и для x86_64/aarch64 с `packages/cli/package.json`), `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1), armv7hl `opencode-desktop` (RPM без CLI, см. `docs/aurora-desktop.md` §5j); 2026-12-21 — нумерация RPM: Version из `opencode/package.json`, Release вручную (номер сборки порта); Release 2 — скрытие caption-кнопок, Device T1 |
+| `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** и **armv7hl** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`/`Dockerfile.armv7hl`, образы `opencode-aurora-aarch64`/`opencode-aurora-armv7hl`; linker `aarch64-linux-gnu-gcc-12`/`arm-linux-gnueabihf-gcc-12`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf`, для armv7hl — `arm-linux-gnueabihf-strip`); подтягивает/кэширует `opencode-cli` 2.6.3 по архитектуре только для x86_64/aarch64 (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64/armv7hl — кросс-strip в образе); на **armv7hl** `opencode-cli` не входит (Bun CLI для armv7hl не собирается — только внешний сервер). spec `ru.lifeteo.opencode` (Version 2.6.3 — продуктовая версия из `opencode/package.json`, Release 2 — вручную задаваемый номер сборки порта: +1 на новую сборку, сброс в 1 при смене Version; `build.sh` сверяет Version с `opencode/package.json` и для x86_64/aarch64 с `packages/cli/package.json`), `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1), armv7hl `opencode-desktop` (RPM без CLI, см. `docs/aurora-desktop.md` §5j); 2026-12-21 — нумерация RPM: Version из `opencode/package.json`, Release вручную (номер сборки порта); Release 2 — скрытие caption-кнопок, Device T1; Release 3 — Maliit hide/tap (эмулятор x86_64 и Device T1) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
 | `docs/aurora-desktop.md` | Технический отчёт по сборке/запуску реального `opencode-desktop` на эмуляторе и TrustPhone T1 (aarch64), NeedsGpu-скану, патчу F2/F3/F4, путям песочницы/`UserDirs`, локальному серверу, Effects и Device-проверкам. | появилось — 2026-12-19 (обновлено 2026-12-20, §5e/§5f, §5g, §5h Device T1/5.2.2; §5i — Emulator + Device: внешний сервер, secure-IME) |
 | `AURORA_PLAN.md`, `AURORA_HISTORY.md`, `AURORA_FORK.md` | План, журнал и этот реестр отличий. | появилось (обновлено 2026-12-20) |
@@ -99,9 +103,10 @@ Aux-окна плагинов (`plugin_host/aux_windows/host.rs`, `rune::App::ne
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`, F1–F7,
-F9, правки 2026-12-20, F8 — синхронизация с `upstream/dev` `cec2f02444` — и
-safe area выреза камеры 2026-12-21 `40ebe2d543`/`3ffeb932d9`;
+закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`, F1–F7,
+F9, правки 2026-12-20, F8 — синхронизация с `upstream/dev` `cec2f02444` —,
+safe area выреза камеры 2026-12-21 `40ebe2d543`/`3ffeb932d9` и Maliit
+hide/tap `2ce10f6b44`;
 туда же входят фикс `wl_shell configure` и сборка `rune-media-surface` под
 armv7hl); пины/манифесты `packages/desktop` не меняются (F1 выполнен).
 
@@ -142,13 +147,14 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5`/`060c7caf`
   (документация),
   `dd132fe741` (F8: merge `upstream/dev` `cec2f02444`), `f65280a202` (план F8),
-  `40ebe2d543`/`3ffeb932d9` (safe area выреза камеры, 2026-12-21);
-  закреплённая ревизия — `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
+  `40ebe2d543`/`3ffeb932d9` (safe area выреза камеры, 2026-12-21),
+  `2ce10f6b44` (Maliit hide/tap, 2026-12-21);
+  закреплённая ревизия — `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
   (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl +
-  F8 + safe area; запушена в `origin`).
+  F8 + safe area + Maliit hide/tap; запушена в `origin`).
   Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `3ffeb932…` (ранее `40ebe2d543…`,
-  до него `dd132fe741…`). Предыдущие aarch64
+  `packaging/aurora/build.sh` обновлён на `2ce10f6b44…` (ранее `3ffeb932d9…`,
+  до него `40ebe2d543…`). Предыдущие aarch64
   сборки RPM проверялись с локальных клонов (`81e69c6f…`, затем коммит
   `77f537d6…`; временные клоны после сборки удалены).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
@@ -205,8 +211,10 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
 | `crates/rune/src/platform/text_scale_tests.rs` | F4: тест `aurora_linux_scale_is_two_x_without_os_probe_and_keeps_override_precedence` (14 passed в `platform::text_scale`). | появилось — в форке (ветка `aurora`, `79bcdb16`) |
 | `crates/rune-dbus/src/connection.rs` | F5: публичный `Connection::connect_peer_address` — SASL `EXTERNAL` + `NEGOTIATE_UNIX_FD` без `org.freedesktop.DBus.Hello` для peer-to-peer D-Bus (обычные bus-соединения не меняются). | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19) |
 | `crates/rune-window/Cargo.toml` | F5: `rune-dbus` как optional-зависимость в фиче `wayland-full`; на не-Wayland/`wayland-core`/других платформах не подключается. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19) |
-| `crates/rune-window/src/unix/wayland/maliit/{mod.rs,machine.rs,client.rs,tests.rs}` | F5: Maliit IME-мост для Авроры: ленивый поток `rune-maliit-ime` (peer-D-Bus без `Hello`, адрес через `org.maliit.server` или fallback `$XDG_RUNTIME_DIR/maliit-server/dbus-socket`), экспорт `/com/meego/inputmethod/inputcontext` (`com.meego.inputmethod.inputcontext1`), явная машина `Inactive/Active` с `PreeditState`/`PanelState`, `state_information` (cursorRectangle/QRect, hints, hiddenText и т.д.), `commitString`/`updatePreedit`/`keyEvent`/`imInitiatedHide`/`activationLostEvent`/`pluginSettingsLoaded` и остальные callback'и, `activateContext`/`updateWidgetInformation`/`showInputMethod`/`hideInputMethod`/`reset`, reconnect и `Disabled` при обрыве; 10 unit-тестов (129 passed в `rune-window`). | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19; Emulator x86_64) |
-| `crates/rune-window/src/unix/wayland/{state.rs,event_loop.rs,mod.rs}` | F5: `aurora` прогревается в `WaylandState::new`; при `aurora && text_input_manager.is_none()` dirty IME-состояние создаёт `MaliitBridge` и шлёт `Sync(Some/None)` только при смене цели/сброса; `drain_maliit` через `extra_fd` `poll_fds` фильтрует по focus/allowed, сбрасывает `maliit_target` после `Disabled` (повторный показ после `Hide`/`ActivationLost`) и шлёт `Disabled` при закрытии воркера; `dispatched_events` только при реальной доставке. Обычный Linux/`wayland-core`/не-Aurora не затронуты. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19; Emulator x86_64) |
+| `crates/rune-window/src/unix/wayland/maliit/{mod.rs,machine.rs,client.rs,tests.rs}` | F5: Maliit IME-мост для Авроры: ленивый поток `rune-maliit-ime` (peer-D-Bus без `Hello`, адрес через `org.maliit.server` или fallback `$XDG_RUNTIME_DIR/maliit-server/dbus-socket`), экспорт `/com/meego/inputmethod/inputcontext` (`com.meego.inputmethod.inputcontext1`), явная машина `Inactive/Active` с `PreeditState`/`PanelState`, `state_information` (cursorRectangle/QRect, hints, hiddenText и т.д.), `commitString`/`updatePreedit`/`keyEvent`/`imInitiatedHide`/`activationLostEvent`/`pluginSettingsLoaded` и остальные callback'и, `activateContext`/`updateWidgetInformation`/`showInputMethod`/`hideInputMethod`/`reset`, reconnect и `Disabled` при обрыве; скрытие сервером (`Hide`) оставляет панель `Hidden` до `reset`/смены purpose, рутинные `Sync` обновляют только `UpdateWidget` без `Show`; 14 unit-тестов (149 passed в `rune-window`). | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19; Emulator x86_64; hide/tap — `2ce10f6b44`, 2026-12-21, Emulator x86_64 + Device T1) |
+| `crates/rune-window/src/unix/wayland/{state.rs,event_loop.rs,mod.rs}` | F5: `aurora` прогревается в `WaylandState::new`; при `aurora && text_input_manager.is_none()` dirty IME-состояние создаёт `MaliitBridge` и шлёт `Sync(Some/None)` только при смене цели/сброса (пустая цель всегда доходит до воркера, чтобы `Active/Hidden` после hide деактивировался при потере фокуса); `drain_maliit` через `extra_fd` `poll_fds` фильтрует по focus/allowed, сбрасывает `maliit_target` после `Disabled` (повторная активация после `ActivationLost`/обрыва) и шлёт `Disabled` при закрытии воркера; `dispatched_events` только при реальной доставке. Обычный Linux/`wayland-core`/не-Aurora не затронуты. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19; Emulator x86_64; hide/tap — `2ce10f6b44`, 2026-12-21) |
+| `changelog/unreleased/2026-12-21-aurora-maliit-hide-sticky.md` | Changelog Maliit hide/tap. | появилось — в форке (ветка `aurora`, `2ce10f6b44`; 2026-12-21) |
+| `crates/rune-host/src/input/host_events/ime.rs`, `crates/rune-runtime/src/runtime/selection/{click.rs,caret.rs}` | Аврора-only возврат клавиатуры тапом: на Авроре тап/клик по редактируемому полю выставляет существующий `edit.field_tap` (включая указатель/мышь), `ime_sync_step_inner` всегда потребляет его на Авроре и при `PlatformIme::Disabled` + `ime_state.is_enabled()` форсирует `reset=true` → `set_ime_allowed(false→true)` → Maliit `reset`+`Show`; чистая политика `aurora_tap_reopens_keyboard`; на не-Авроре `take_field_tap` не вызывается (Windows/Android не затронуты). | появилось — в форке (ветка `aurora`, `2ce10f6b44`; 2026-12-21; Compiled + Tested host, Emulator x86_64, Device T1) |
 | `changelog/unreleased/2026-12-19-aurora-maliit-ime.md`, `2026-12-19-rune-dbus-peer-connect.md` | F5: changelog для Maliit-моста и peer-конструктора rune-dbus. | появилось — в форке (ветка `aurora`, `baca8d1e`; 2026-12-19) |
 | `changelog/unreleased/2026-12-19-aurora-wl-shell-window.md` | F4: changelog изменений окна/масштаба/qt_surface_extension. | появилось — в форке (ветка `aurora`, `79bcdb16`) |
 | `crates/rune-text/src/lib.rs`, `crates/rune-host/src/window/linux/{cpu_frame.rs,handover.rs}` | CPU-only Авроры: `note_outlines_unavailable()` выставляет `OUTLINES=2` для терминального CPU-only окна (`CpuFirst::Only` или `GpuJob::Failed`, включая оба перехода `fail_gpu`), поэтому `FontSmoothing::Slug.support()` = `No` (остальные outline-режимы — `Fallback`) и opencode фоллбэкает Slug на `WindfoilChromium`; GPU-путь и `SlugText` в `rune-cpu-boot` не меняются. Источник поведения — воспроизведённый на эмуляторе `SlugText` (`give_up_surface`). | появилось — 2026-12-20 (Compiled + Tested host; Emulator x86_64; коммит `c9cb91c9`) |
@@ -491,7 +499,7 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   файл», открывается URI каталога (`~/Downloads`); `rune::reveal_path`
   асинхронный/best-effort — ошибка в логе, не в UI;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444` + safe area `40ebe2d543`/`3ffeb932d9`); Windows-only
+  `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444` + safe area `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44`); Windows-only
   `handover_tests.rs` не компилировался/не запускался — нецелевая платформа,
   вне объёма порта (`AGENTS.md` §1);
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для

@@ -2600,3 +2600,64 @@ test regular, `rpm-validator -p regular` OK), Device TrustPhone T1
 - Удалены временные скриншоты/логи проверки и target-каталог
   `/tmp/aurora-target-aarch64`; пакет `2.6.3-2` оставлен установленным на T1,
   приложение не запущено. Ключи/сертификаты не печатались.
+
+## 2026-12-21 — скрытие Maliit-клавиатуры жестом и возврат тапом (Compiled + Tested host, RPM x86_64/aarch64, Emulator x86_64, Device T1)
+
+Уровень: **Compiled + Tested (host)**, **RPM** x86_64/aarch64 (Release 3,
+подпись test regular, `rpm-validator -p regular` OK), **Emulator**
+(AuroraOS-5.2.0.180, x86_64), **Device** (TrustPhone T1, Aurora 5.2.2.140).
+
+- Причина: `imInitiatedHide` → `InputEvent::Hide` (`machine.rs`, панель
+  `Hidden`, `Ime::Disabled`) → `drain_maliit` сбрасывает `maliit_target =
+  None`, хост на `Ime::Disabled` инвалидирует курсор и на следующем кадре
+  шлёт `set_ime_cursor_area` → `Sync(Some(target))` → машина при `panel ==
+  Hidden` безусловно вызывала `showInputMethod`/`Ime::Enabled`; при уходе
+  фокуса после hide `maliit_target == None` совпадал с `clean == None`, и
+  `Sync(None)` не доходил до воркера.
+- Форк Rune (ветка `aurora`, коммит `2ce10f6b44`, запушен; пин
+  `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe` в
+  `opencode/aurora/Cargo.toml`, `Cargo.lock`, `packaging/aurora/build.sh`):
+  - `maliit/machine.rs`: при `Hidden` показ только по `reset`/смене
+    `purpose`; cursor-only `Sync` → `UpdateWidget(focus_changed=false)` без
+    `Show`; без изменений — без эффектов;
+  - `unix/wayland/state.rs`: `maliit_sync_needed` всегда шлёт `Sync(None)`
+    при пустой цели (деактивация `Active/Hidden` при потере фокуса);
+  - `rune-runtime/.../selection/click.rs`, `rune-host/.../host_events/ime.rs`,
+    `selection/caret.rs`: на Авроре тап/клик по редактируемому полю
+    выставляет `edit.field_tap` (вкл. указатель/мышь), хост всегда потребляет
+    его на Авроре и при `PlatformIme::Disabled` + `is_enabled()` форсирует
+    `reset` → `set_ime_allowed(false→true)` → Maliit `reset`+`Show`; чистая
+    политика `aurora_tap_reopens_keyboard`; не-Аврора не затронута;
+  - тесты в `maliit/tests.rs`, `state.rs`, `ime_linux_tests.rs`; changelog
+    `rune-aurora/changelog/unreleased/2026-12-21-aurora-maliit-hide-sticky.md`.
+- Проверки host: `rune-window` 149 passed (`wayland,wayland-dlopen`),
+  `host_app_input host_events::ime` 29 passed, `cargo check` rune-window
+  (wayland-core/wayland)/rune-host/rune-runtime OK, clippy без новых
+  замечаний в изменённых файлах, `file-size`/`folder-shape` errors 0,
+  `packages/desktop` `guardrails.sh` 14/14; независимое ревью 2 раунда
+  (major по `state.rs` и minor по тесту политики исправлены; принят minor
+  об отсутствии интеграционного теста `field_tap`).
+- RPM Release 3: x86_64 RPM 222 594 207 байт sha256 `6194edae…`, бинарник
+  `fa0c8e1c…`; aarch64 RPM 217 028 665 байт sha256 `4eeb7e69…`, бинарник
+  `7a20cd31…`; оба подписаны test regular, валидатор OK (пустой rpath).
+- Эмулятор x86_64: установлен (`installed: true, verified: true`),
+  permissions выданы; свайп вниз по клавиатуре (`360 600→790` логических)
+  скрывает её и она остаётся скрытой (1 с и 3 с), фокус/курсор сохранены;
+  тап по тому же полю снова показывает клавиатуру; `audb text "abc"`
+  вставляет текст; скрытие → тап по фону (не показывается) → тап по полю
+  (показывается); «Сессия» drawer → «Поиск сессий»: фокус+клавиатура,
+  скрытие жестом, тап по полю возвращает клавиатуру, `audb text "test"`
+  отображается.
+- TrustPhone T1 (5.2.2.140/aarch64): RPM `2.6.3-3.aarch64` установлен
+  (`installed: true, verified: true`, `current -> 2.6.3-3`, sha256
+  установленного бинарника `7a20cd31…` совпал); permissions сохранены;
+  композер: тап → клавиатура (EN), свайп `360 1200→1580` скрывает и не
+  возвращается (1 с/3 с), тап по полю возвращает, `audb text "ok"` работает;
+  скрытие → тап по фону (скрыта) → тап по полю (показана); «Поиск сессий»:
+  фокус+клавиатура, скрытие жестом, тап по полю возвращает клавиатуру.
+  Приложение остановлено.
+- Ограничения: проверены композер и поиск сессий (общий Rune-путь
+  `text_input`/`field_tap`); terminal/secure-поле и MVK-T2101/5.1.6/armv7hl
+  отдельно не проверялись. Временные target-каталоги, логи и скриншоты
+  удалены; эмулятор остановлен; пакет `2.6.3-3` оставлен установленным на
+  эмуляторе и T1.

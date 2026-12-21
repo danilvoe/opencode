@@ -29,15 +29,18 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
+ветка `aurora`, закреплённая ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
 (F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
-`8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` — и
-safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, проверена
-на эмуляторе x86_64 и TrustPhone T1; 2026-12-21 скрыты все три
+`8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` —,
+safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, Maliit
+hide/tap: `2ce10f6b44`, проверено на эмуляторе x86_64 и TrustPhone T1; 2026-12-21 скрыты все три
 caption-кнопки Rune на Авроре (`Titlebar::controls(false)` в
 `shell/view/chrome.rs`/`lib.rs`), Release 2, RPM `2.6.3-2` проверен на T1:
 кнопок нет, titlebar/«≡» и боковое меню ниже выреза камеры;
-Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
+Maliit-клавиатура после жеста скрытия не возвращается сама (таймер/курсор
+обновляют только `UpdateWidget`), а тап по полю возвращает её через
+`field_tap`→`reset`, Release 3; Compiled + Tested host; `avrora` запушена в
+`origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
 T1 (Aurora 5.2.2.140, aarch64) доступен и проверен на уровне **Device**
@@ -644,15 +647,23 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    исправлен `.flex_wrap()` в `home.rs`; на T1 один раз наблюдался чёрный
    экран после закрытия окна/тапа по карточке (§5h).
 4. **F5 — Maliit IME (закрыто для эмулятора x86_64 2026-12-19 и TrustPhone
-   T1/5.2.2 2026-12-20):** мост на peer-D-Bus Maliit реализован в форке
+   T1/5.2.2 2026-12-20; скрытие жестом и возврат тапом — 2026-12-21,
+   эмулятор x86_64 и T1):** мост на peer-D-Bus Maliit реализован в форке
    Rune (коммит `baca8d1e`, запушен; docs-коммит `868ca7c5`), пин обновлён
    на `baca8d1e…`, проверен на эмуляторе и на T1 (клавиатура, ввод
-   `audb text`, Backspace, скрытие по фокусу, `rune-maliit-ime`). Открыто:
-   проверка на MVK-T2101/5.1.6/armv7hl и других песочницах; preedit/замена
-   диапазонов Maliit (не наблюдались) и `imInitiatedHide`/
-   `activationLostEvent` на реальном устройстве. Prompt-текст композера
-   opencode исправлен отдельно (см. пункт «Prompt-композер» выше, §5d
-   `docs/aurora-desktop.md`).
+   `audb text`, Backspace, скрытие по фокусу, `rune-maliit-ime`). Скрытие
+   жестом (`imInitiatedHide`) больше не отменяется рутинными `Sync`:
+   `machine.rs` показывает панель только по `reset`/смене purpose, cursor
+   update идёт без `Show`, `state.rs` всегда доставляет `Sync(None)` при
+   потере фокуса; на Авроре тап/клик по редактируемому полю использует
+   `field_tap` и при `PlatformIme::Disabled`+IME enabled форсирует
+   `reset` → `Show` (коммит форка `2ce10f6b44`, пин `2ce10f6b44…`, Release 3;
+   `rune-window` 149 passed, `host_app_input host_events::ime` 29 passed;
+   эмулятор x86_64 и Device T1). Открыто: проверка на MVK-T2101/5.1.6/
+   armv7hl и других песочницах; preedit/замена диапазонов Maliit (не
+   наблюдались) и `activationLostEvent` на реальном устройстве. Prompt-текст
+   композера opencode исправлен отдельно (см. пункт «Prompt-композер» выше,
+   §5d `docs/aurora-desktop.md`).
 5. **F6 — платформы и проверки (2026-12-20, §5j `docs/aurora-desktop.md`):**
    - **Целевая платформа — только ОС Аврора** (`AGENTS.md` §1):
      Windows/macOS/обычный Linux/`wasm32`/мобильные в объём порта не входят;
@@ -816,15 +827,16 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
+  ветка `aurora`, ревизия `2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe`
   (F1–F7, F9, правки 2026-12-20 и F8: OpenURI-интенты `8059394c`, CPU-only
   Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
   `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`, влит `upstream/dev`
   `cec2f02444` — `dd132fe741`; safe area выреза камеры 2026-12-21 —
-  `40ebe2d543`/`3ffeb932d9`). Пин обновлён в
+  `40ebe2d543`/`3ffeb932d9`; Maliit hide/tap — `2ce10f6b44`). Пин обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  RPM x86_64/aarch64 проверены на эмуляторе и T1 с предыдущей ревизией,
-  после F8 пересборка RPM/эмулятор/устройство не выполнялись.
+  RPM x86_64/aarch64 проверены на эмуляторе и T1 с предыдущей ревизией;
+  после F8 пересборка RPM/эмулятор/устройство выполнялись для Maliit
+  hide/tap (`2ce10f6b44`, Release 3, см. `docs/aurora-desktop.md` §5o).
 - **Дрейф базы форка от апстрима:** F8 закрыл разрыв — `aurora` содержит
   `upstream/dev` `cec2f02444` (merge `dd132fe741`); дальнейшую синхронизацию
   выполнять при каждом бампе пина Rune в `opencode` и минимум раз в месяц
