@@ -2311,3 +2311,70 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   Ключи/сертификаты не использовались и не печатались.
 - Открытые хвосты F6 (MVK-T2101 Device, SSH-плагин, `OpenURI` каталога,
   создание сессии с провайдером, UI-мелочи) F8 не затрагивает.
+
+## 2026-12-21 — нумерация версий RPM от апстрима opencode (Compiled)
+
+**Уровень проверки: Compiled + сборка RPM x86_64 (host)** (эмулятор и
+устройство не запускались).
+
+### Задача
+
+Заменить статическую версию пакета `0.1.0-1`, одинаковую для всех сборок, на
+схему, которая позволяет выпускать разные сборки в пределах одной версии
+апстрима и переустанавливаться через APM.
+
+### Реализовано
+
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Version: 2.6.3` (продуктовая
+  версия апстрима из `opencode/package.json`), `Release: 1` (вручную
+  задаваемый номер сборки порта: +1 на новую сборку, сброс в 1 при смене
+  Version); правило описано комментарием в шапке spec.
+- `packaging/aurora/build.sh`: читает `PRODUCT_VERSION` из
+  `opencode/package.json`, `RPM_VERSION`/`RPM_RELEASE` из spec; проверяет
+  формат `X.Y[.Z...]` (суффиксы вроде `-rc.1` останавливают сборку — их
+  нормализация не определена), целочисленность `Release` и совпадение
+  `Version` с `package.json`; для x86_64/aarch64 дополнительно сверяет версию
+  `packages/cli/package.json` и итоговое `AURORA_CLI_VERSION` с
+  `PRODUCT_VERSION`; формирует точный путь RPM
+  `ru.lifeteo.opencode-<Version>-<Release>.<arch>.rpm` (удалён `find`-фолбэк
+  на любой RPM).
+- `packaging/aurora/README.md`, `AURORA_FORK.md`: актуальные примеры/состав
+  переведены на `2.6.3-1`, описано правило нумерации и отказ APM
+  переустанавливать пакет с тем же NEVR; исторические записи с `0.1.0-1` не
+  переписывались (в README оговорено, что это тогдашние имена).
+
+### Проверки (Compiled)
+
+- `bash -n packaging/aurora/build.sh` — OK.
+- Извлечение версий теми же `sed`-командами:
+  `PRODUCT_VERSION=2.6.3`, `RPM_VERSION=2.6.3`, `RPM_RELEASE=1`,
+  `CLI_PRODUCT_VERSION=2.6.3`; проверки формата/совпадения — OK.
+- `git diff --check` — чисто; изменены только 4 файла: spec, `build.sh`,
+  `README.md`, `AURORA_FORK.md` (плюс журнал/план родителем).
+- Независимое ревью diff: blocker/major нет; два minor исправлены (путь APM
+  `<version>-<release>` в README; проверка `AURORA_CLI_VERSION` ==
+  `PRODUCT_VERSION`).
+
+### Сборка RPM (host, x86_64)
+
+Команда: `cd packaging/aurora && ./build.sh x86_64`.
+
+- `opencode-desktop` (`release-quick`, нативно, Rune CPU-only,
+  `aurora@dd132fe741…`) собран за 5 мин 46 с; бинарник после strip
+  `bin/x86_64/ru.lifeteo.opencode` 233 963 008 байт, sha256
+  `31517abb00f33a41950e6048fbb30509120c609a62be2a9b6c28ee6010076b4b`;
+  ELF64 PIE x86-64, `GLIBC max 2.35`, `main` экспортирован.
+- `opencode-cli` 2.6.3 скачан `fetch-cli.mjs --target linux-x64`:
+  `bin/x86_64/opencode-cli` 269 670 576 байт, sha256
+  `ad17f7241abb4b8d564e5fd8e494568262d9dc4690054047b572019dae4f302d`,
+  `GLIBC max 2.17`.
+- RPM из PSDK: `.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.3-1.x86_64.rpm`
+  222 600 705 байт, sha256
+  `6f7aaafcdd57418d6777d046ea0b8192961a8fc6b48ea05f6129365092d3f6f9`;
+  имя соответствует новой схеме `Version-Release`.
+- Подпись `rpmsign-external sign` (test regular, Key ID `1d8521d0…`) — OK;
+  `rpm-validator -p regular` — OK (единственное замечание — пустой `rpath`).
+- Установка в эмулятор и проверка на устройстве не выполнялись; сборка
+  aarch64/armv7hl не запускалась. Компиляторные предупреждения сборки
+  (`private_interfaces`, `unused_imports`/`dead_code`, linker-messages) —
+  не ошибки и к изменению нумерации не относятся.

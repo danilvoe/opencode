@@ -45,7 +45,8 @@
 #   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
 #                   (по умолчанию dd132fe741b78304c1f6a14ef9cd975c38f4609d)
 #   AURORA_CLI_VERSION  версия встроенного opencode-cli (x86_64/aarch64)
-#                   (по умолчанию из opencode/packages/cli/package.json)
+#                   (по умолчанию из opencode/packages/cli/package.json);
+#                   override допустим только равный версии продукта (Version RPM)
 #   AURORA_CLI_DIR  готовый каталог с opencode-cli/opencode-cli.version
 #                   (опционально; по умолчанию $AURORA_BUILD_DIR/opencode-cli-<arch>)
 #   AURORA_GHOSTTY_CACHE_DIR  кэш Zig/Ghostty для cross-сборки (aarch64/armv7hl)
@@ -99,6 +100,42 @@ case "$ARCH" in
         ;;
     *) die "поддерживается x86_64 (эмулятор), aarch64 (TrustPhone и др. Aurora 5.2) и armv7hl (устройства Aurora 5.1/5.2, реальный opencode-desktop), получено: $ARCH" ;;
 esac
+
+# Версия RPM: Version — продуктовая версия апстрима из opencode/package.json
+# (в формате X.Y[.Z...], без суффиксов), Release — вручную задаваемый номер
+# сборки порта в рамках этой версии; оба читаются из spec и проверяются здесь.
+PRODUCT_PACKAGE_JSON="$OPENCODE_ROOT/package.json"
+CLI_PACKAGE_JSON="$OPENCODE_ROOT/packages/cli/package.json"
+SPEC_FILE="$ROOT/rpm/ru.lifeteo.opencode.spec"
+[ -f "$PRODUCT_PACKAGE_JSON" ] || die "не найден $PRODUCT_PACKAGE_JSON для определения версии продукта"
+[ -f "$SPEC_FILE" ] || die "не найден spec: $SPEC_FILE"
+PRODUCT_VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PRODUCT_PACKAGE_JSON" | head -n1)"
+RPM_VERSION="$(sed -n 's/^Version:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$SPEC_FILE" | head -n1)"
+RPM_RELEASE="$(sed -n 's/^Release:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$SPEC_FILE" | head -n1)"
+[ -n "$PRODUCT_VERSION" ] || die "не удалось определить версию продукта из $PRODUCT_PACKAGE_JSON"
+[ -n "$RPM_VERSION" ] || die "не удалось определить Version из $SPEC_FILE"
+[ -n "$RPM_RELEASE" ] || die "не удалось определить Release из $SPEC_FILE"
+version_re='^[0-9]+\.[0-9]+(\.[0-9]+)*$'
+if ! [[ "$PRODUCT_VERSION" =~ $version_re ]]; then
+    die "версия продукта '$PRODUCT_VERSION' из $PRODUCT_PACKAGE_JSON не в формате X.Y[.Z...] (только цифры и точки); суффиксы вроде -rc.1 не поддерживаются — нормализация суффикса не определена"
+fi
+if ! [[ "$RPM_VERSION" =~ $version_re ]]; then
+    die "Version '$RPM_VERSION' в $SPEC_FILE не в формате X.Y[.Z...] (только цифры и точки); суффиксы вроде -rc.1 не поддерживаются — нормализация суффикса не определена"
+fi
+if ! [[ "$RPM_RELEASE" =~ ^[1-9][0-9]*$ ]]; then
+    die "Release '$RPM_RELEASE' в $SPEC_FILE должен быть целым положительным числом ([1-9][0-9]*)"
+fi
+if [ "$RPM_VERSION" != "$PRODUCT_VERSION" ]; then
+    die "Version в spec ($RPM_VERSION) не совпадает с версией продукта из opencode/package.json ($PRODUCT_VERSION): обновите Version/Release в $SPEC_FILE"
+fi
+if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
+    [ -f "$CLI_PACKAGE_JSON" ] || die "не найден $CLI_PACKAGE_JSON для определения версии CLI"
+    CLI_PRODUCT_VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CLI_PACKAGE_JSON" | head -n1)"
+    [ -n "$CLI_PRODUCT_VERSION" ] || die "не удалось определить версию CLI из $CLI_PACKAGE_JSON"
+    if [ "$CLI_PRODUCT_VERSION" != "$PRODUCT_VERSION" ]; then
+        die "версия CLI из packages/cli/package.json ($CLI_PRODUCT_VERSION) не совпадает с версией продукта opencode/package.json ($PRODUCT_VERSION)"
+    fi
+fi
 case "$DESKTOP_TARGET_DIR" in
     /*) ;;
     *) DESKTOP_TARGET_DIR="$OPENCODE_ROOT/$DESKTOP_TARGET_DIR" ;;
@@ -289,12 +326,14 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
         x86_64) CLI_TARGET="linux-x64" ;;
         aarch64) CLI_TARGET="linux-arm64" ;;
     esac
-    CLI_PACKAGE_JSON="$OPENCODE_ROOT/packages/cli/package.json"
     if [ -z "${AURORA_CLI_VERSION:-}" ]; then
         [ -f "$CLI_PACKAGE_JSON" ] || die "не найден $CLI_PACKAGE_JSON для определения версии CLI (задайте AURORA_CLI_VERSION)"
         AURORA_CLI_VERSION="$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$CLI_PACKAGE_JSON" | head -n1)"
     fi
     [ -n "$AURORA_CLI_VERSION" ] || die "не удалось определить AURORA_CLI_VERSION из $CLI_PACKAGE_JSON"
+    if [ "$AURORA_CLI_VERSION" != "$PRODUCT_VERSION" ]; then
+        die "AURORA_CLI_VERSION ($AURORA_CLI_VERSION) не совпадает с версией продукта/Version RPM ($PRODUCT_VERSION): override допустим только равный версии продукта"
+    fi
     cli_default_dir="$AURORA_BUILD_DIR/opencode-cli-$ARCH"
     cli_dir="$cli_default_dir"
     cli_ready=0
@@ -415,11 +454,8 @@ LD_LIBRARY_PATH="$libpath" RPM_CONFIGDIR="$rpm_configdir" \
     --define "aurora_root $ROOT" \
     "$ROOT/rpm/ru.lifeteo.opencode.spec"
 
-RPM="$ROOT/.rpmbuild/RPMS/$ARCH/ru.lifeteo.opencode-0.1.0-1.$ARCH.rpm"
-if [ ! -f "$RPM" ]; then
-    RPM="$(find "$ROOT/.rpmbuild/RPMS" -name 'ru.lifeteo.opencode-*.rpm' | head -n1 || true)"
-fi
-[ -n "$RPM" ] && [ -f "$RPM" ] || die "RPM не собрался"
+RPM="$ROOT/.rpmbuild/RPMS/$ARCH/ru.lifeteo.opencode-$RPM_VERSION-$RPM_RELEASE.$ARCH.rpm"
+[ -f "$RPM" ] || die "RPM не собрался: ожидается $RPM"
 echo "==> RPM: $RPM"
 
 run_psdk() {

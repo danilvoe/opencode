@@ -48,7 +48,7 @@ packaging/aurora/
   README.md                               этот файл
   Cross.toml, Dockerfile.aarch64          cross-сборка opencode-desktop для aarch64 (образ opencode-aurora-aarch64)
   Dockerfile.armv7hl                      cross-сборка opencode-desktop для armv7hl (образ opencode-aurora-armv7hl)
-  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 0.1.0-1
+  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.3-1
   rpm/ru.lifeteo.opencode.desktop         .desktop приложения
   rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
   .aurora-build/                          генерируется при сборке x86_64/aarch64/armv7hl (в git не коммитится)
@@ -67,6 +67,19 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 
 Артефакты сборки (`bin/`, `.rpmbuild/`, `.rpmtmp/`, `.aurora-build/`,
 `aurora/target*/`) в git не коммитятся.
+
+Версионирование RPM: `Version` в spec — продуктовая версия апстрима из
+`opencode/package.json` (сейчас `2.6.3`), `Release` — вручную задаваемый номер
+сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `1`): на новую
+сборку он увеличивается на 1, при смене `Version` сбрасывается в `1`.
+`build.sh` читает `Version`/`Release` из spec, сверяет `Version` с
+`opencode/package.json` (а для x86_64/aarch64 также с
+`packages/cli/package.json`) и ожидает файл
+`ru.lifeteo.opencode-<Version>-<Release>.<arch>.rpm`. APM не переустанавливает
+пакет с тем же NEVR (имя/версия/релиз), поэтому для переустановки сборки нужно
+поднять `Release` или предварительно удалить пакет. В датированных исторических
+отчётах ниже, а также в `AURORA_HISTORY.md` и `docs/aurora-desktop.md`,
+сохранены тогдашние имена `0.1.0-1`.
 
 ## Требования
 
@@ -190,7 +203,7 @@ cd packaging/aurora
 5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
    `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
    `--target "$ARCH"`:
-   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-0.1.0-1.<arch>.rpm`.
+   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.3-1.<arch>.rpm`.
    Для всех архитектур `__strip` заменён на `/bin/true` (десктоп уже stripped
    выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
@@ -213,7 +226,7 @@ cd packaging/aurora
 | `AURORA_BUILD_JOBS` | `8` | число параллельных задач `cargo` (`CARGO_BUILD_JOBS`) |
 | `AURORA_RUNE_FORK_URL` | `https://github.com/danilvoe/rune.git` | URL форка Rune для config-патча x86_64/aarch64/armv7hl |
 | `AURORA_RUNE_FORK_REV` | `dd132fe741…` | закреплённая ревизия ветки `aurora` форка Rune |
-| `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64/aarch64) |
+| `AURORA_CLI_VERSION` | версия из `packages/cli/package.json` (`2.6.3`) | версия встраиваемого `opencode-cli` (x86_64/aarch64); override допустим только равный версии продукта/`Version` RPM, иначе сборка останавливается |
 | `AURORA_CLI_DIR` | `$AURORA_BUILD_DIR/opencode-cli-<arch>` | готовый каталог с `opencode-cli`/`opencode-cli.version` нужной архитектуры (опционально; иначе кэш или `fetch-cli.mjs`) |
 | `AURORA_GHOSTTY_CACHE_DIR` | `$HOME/.cache/seer/ghostty-vt` | кэш Zig/Ghostty для aarch64/armv7hl `cross` (монтируется в контейнер) |
 | `AURORA_AARCH64_CROSS_IMAGE` | `opencode-aurora-aarch64` | Docker-образ `cross` для aarch64 (из `Dockerfile.aarch64`) |
@@ -257,7 +270,7 @@ AURORA_SIGN=0 AURORA_VALIDATE=0 ./build.sh
 ## Установка, запуск и проверка в эмуляторе
 
 ```sh
-audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-0.1.0-1.x86_64.rpm
+audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.3-1.x86_64.rpm
 audb --device emulator app launch ru.lifeteo.opencode
 audb --device emulator logs -n 200      # stderr/stdout приложения в journald
 # или живой хвост по root SSH: ssh -p 2223 -i ~/AuroraOS/vmshare/ssh/private_keys/sdk root@localhost 'journalctl -f'
@@ -289,7 +302,8 @@ Sailjail), а `Permissions=Internet;UserDirs` открывает сеть и с�
 серверу); маркеры MVP-крейта `RUNE_AURORA_MVP_*` относятся только к
 историческому `opencode/aurora`.
 
-Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<release>/`;
+Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<version>-<release>/`
+(например, `2.6.3-1`);
 `rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
 (лончер/сплэш), а не только через `audb`.
 
@@ -300,7 +314,7 @@ AURORA_DESKTOP_TARGET_DIR=/tmp/aurora-target-aarch64 \
 AURORA_CLI_DIR=/tmp/opencode-cli-arm64 AURORA_GHOSTTY_CACHE_DIR=$HOME/.cache/seer/ghostty-vt \
 AURORA_BUILD_JOBS=12 ./build.sh aarch64
 audb --device phone package install \
-  packaging/aurora/.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-0.1.0-1.aarch64.rpm
+  packaging/aurora/.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-2.6.3-1.aarch64.rpm
 # неинтерактивный вариант выдачи прав (подавляет диалог разрешений;
 # при первом запуске без него app launch показывает диалог «Разрешить»)
 audb --device phone permission grant ru.lifeteo.opencode --all-requested --disable-prompt

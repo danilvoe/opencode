@@ -116,6 +116,18 @@ explicit server, `--no-local-server`/env и lone signed-out remote. Провер
 пройдены (подробности — `AURORA_HISTORY.md`); RPM/эмулятор/устройство не
 пересобирались.
 
+2026-12-21 (нумерация RPM, **Compiled**): `ru.lifeteo.opencode` переведён с
+`0.1.0-1` на `Version: 2.6.3` (продуктовая версия апстрима из
+`opencode/package.json`) и `Release: 1` (вручную задаваемый номер сборки
+порта: +1 на новую сборку, сброс в 1 при смене Version); `build.sh` читает
+Version/Release из spec, сверяет Version с `package.json` (и для
+x86_64/aarch64 с `packages/cli/package.json`), проверяет формат и формирует
+точный путь RPM `ru.lifeteo.opencode-2.6.3-1.<arch>.rpm`. Собран,
+подписан (test regular) и провалидирован x86_64 RPM
+`ru.lifeteo.opencode-2.6.3-1.x86_64.rpm`; установка в эмулятор/на устройство
+не выполнялась, сборка aarch64/armv7hl не запускалась; подробности —
+`AURORA_HISTORY.md`.
+
 ## Цель этапа M0 (спайк)
 
 Ответить на вопрос: работает ли фреймворк Rune на ОС Аврора вообще, и можно

@@ -13,11 +13,15 @@
 #
 # /manifest.json в пакет не кладётся: для 5.2.0.180 он не обязателен, а
 # валидатор 5.1 отвергает корневой манифест. Один RPM ставится на обе версии.
+#
+# Нумерация RPM: Version — продуктовая версия апстрима из opencode/package.json;
+# Release — вручную задаваемый номер сборки порта в рамках этой версии
+# (целое 1, 2, 3…; +1 на новую сборку, сброс в 1 при смене Version).
 
 %global debug_package %{nil}
 
 Name:           ru.lifeteo.opencode
-Version:        0.1.0
+Version:        2.6.3
 Release:        1
 Summary:        OpenCode (Rune) для ОС Аврора
 License:        MIT
