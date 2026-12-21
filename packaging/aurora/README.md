@@ -294,7 +294,8 @@ cd packaging/aurora
    выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
    `OPENSSL_ENGINES` из PSDK и печатает `rpmsign-external dump`.
-7. Валидирует `rpm-validator -p regular`.
+7. Валидирует `rpm-validator -p regular` (обязательно для уровней
+   RPM/Emulator/Device, см. корневой `AGENTS.md` §6–§7; код `0`/`2` — OK).
 
 ### Флаги и переменные окружения
 
@@ -304,7 +305,7 @@ cd packaging/aurora
 | `AURORA_KEY` | `$HOME/AuroraProject/regular_key.pem` | ключ подписи (PEM), не коммитить |
 | `AURORA_CERT` | `$HOME/AuroraProject/regular_cert.pem` | сертификат подписи (PEM), не коммитить |
 | `AURORA_SIGN=0` | `1` | отключить подпись |
-| `AURORA_VALIDATE=0` | `1` | отключить `rpm-validator -p regular` |
+| `AURORA_VALIDATE=0` | `1` | отключить `rpm-validator -p regular` (только локальная отладка spec/ELF; не для сборки, заявляемой как RPM/Emulator/Device) |
 | `AURORA_INSTALL=1` | `0` | `audb --device "$AURORA_DEVICE" package install <rpm>` |
 | `AURORA_RUN=1` | `0` | `audb --device "$AURORA_DEVICE" app stop` + `app launch ru.lifeteo.opencode` |
 | `AURORA_DEVICE` | `emulator` | устройство в конфиге `audb` (например `mvk`/`phone`) |
