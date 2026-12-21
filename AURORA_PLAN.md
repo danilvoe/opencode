@@ -136,6 +136,26 @@ x86_64/aarch64 с `packages/cli/package.json`), проверяет формат 
 не выполнялась, сборка aarch64/armv7hl не запускалась; подробности —
 `AURORA_HISTORY.md`.
 
+2026-12-21 (техдолг + правило апстрима, **Compiled + guardrails**): `cli.rs`
+(800/800 строк) разделён на `sidecar/cli/mod.rs` (резолв/поиск) и
+`sidecar/cli/stage.rs` (staging/очистка) без изменения поведения и
+`pub(super)`-API; в корневом `AGENTS.md` (§1, §2.1, §6) и `AURORA_FORK.md`
+зафиксировано: ванильный `anomalyco/opencode` синхронизируется только по
+релизным тегам `vX.Y.Z` (`git fetch upstream --tags`, `git merge vX.Y.Z` в
+`avrora`), не из `dev`/`main`/`beta`; версия тега = `package.json` =
+`Version` RPM = `AURORA_CLI_VERSION`. Текущая база `avrora` (до правила) —
+dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от общего предка
+`8ab0a0bf70` с тегом `v2.6.3` = `af61279cc0`; сам тег в `dev` не входит);
+следующая синхронизация — на релизный тег; подробности — `AURORA_HISTORY.md`.
+
+2026-12-21 (RPM Release 4, **Compiled + RPM**): после разделения `cli.rs`
+пересобраны x86_64 и aarch64 RPM (`ru.lifeteo.opencode-2.6.3-4`), оба
+подписаны test regular и прошли `rpm-validator -p regular`; эмулятор и
+устройства не запускались. armv7hl после F8 не собирается: в форке Rune
+`crates/rune-staging/src/owned.rs:27` const-assert
+`size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>()` падает на
+32-битном ARM — нужна правка форка/пин; подробности — `AURORA_HISTORY.md`.
+
 ## Цель этапа M0 (спайк)
 
 Ответить на вопрос: работает ли фреймворк Rune на ОС Аврора вообще, и можно
@@ -553,7 +573,8 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
       14/14. Изменения в рабочем дереве, без коммита; Windows-only
       `win32/handover_tests.rs` — нецелевая платформа, вне объёма порта
       (`AGENTS.md` §1); `cli.rs` занимает 800/800 строк (при следующей правке
-      выносить модуль).
+      выносить модуль) — закрыто 2026-12-21: `sidecar/cli/mod.rs` +
+      `sidecar/cli/stage.rs`.
 
 ## Стратегия деградации эффектов и минимальных правок opencode
 
@@ -587,8 +608,9 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   Rune (по `/etc/os-release` с проверкой, что обычный Linux не сломан).
 - Все отличия Rune — в отдельном форке с закреплённой ревизией; в opencode
   меняется только пин/патч аврорской сборки (или зависимость отдельного
-  `aurora`-workspace). Это минимизирует конфликты при `merge dev` в
-  `avrora`; реестр отличий — в `AURORA_FORK.md`.
+  `aurora`-workspace). Это минимизирует конфликты при `merge` релизного
+  тега opencode в `avrora` (правило — корневой `AGENTS.md` §6); реестр
+  отличий — в `AURORA_FORK.md`.
 
 Перед реализацией политики — собрать `opencode-desktop` и на эмуляторе с
 `RUNE_GPU_LOG=1`/марками `cpu_first.needs_gpu` собрать фактический список
@@ -792,6 +814,15 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    с фокусом, `audb text "secret123"` → 9 bullets, Backspace → 8 bullets
    (подробности — `AURORA_HISTORY.md`, `docs/aurora-desktop.md` §5i).
    Открыто: MVK-T2101/5.1.6/armv7hl не проверялся.
+9. **Синхронизация opencode с апстримом — только по релизным тегам
+   (правило 2026-12-21):** ванильный `anomalyco/opencode` вливается в
+   `avrora` только по тегу `vX.Y.Z` (`git fetch upstream --tags`,
+   `git merge vX.Y.Z`); `dev`/`main`/`beta` не используются. `Version` RPM
+   и `AURORA_CLI_VERSION` сверяются с версией тега/`package.json`. Текущая
+   база `avrora` — dev-снимок `c2a9b72cb3` (`2.6.3` + 221 коммит в `dev` от
+   общего предка `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит);
+   следующая синхронизация переводит базу на релизный тег.
+   Подробности — корневой `AGENTS.md` §6, `AURORA_FORK.md`.
 
 ## Блокеры/риски
 
@@ -837,6 +868,17 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   RPM x86_64/aarch64 проверены на эмуляторе и T1 с предыдущей ревизией;
   после F8 пересборка RPM/эмулятор/устройство выполнялись для Maliit
   hide/tap (`2ce10f6b44`, Release 3, см. `docs/aurora-desktop.md` §5o).
+- **armv7hl не собирается после F8:** `./build.sh armv7hl` падает на
+  компиляции форка Rune — `crates/rune-staging/src/owned.rs:27`
+  `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())`
+  на 32-битном ARM; нужна правка форка (ветка `aurora`) и синхронный бамп
+  пина/пересборка. Ранее (до F8, `6a3472cc`) armv7hl RPM собирался.
+- **База opencode отстаёт от тега/не является релизом:** `avrora`
+  (2026-12-21) стоит на dev-снимке `c2a9b72cb3` (221 коммит в `dev` от
+  общего предка `8ab0a0bf70` с тегом `v2.6.3`; сам тег в `dev` не входит);
+  правило «только по тегам» (`AGENTS.md` §6)
+  действует для следующей синхронизации — перевести `avrora` на релизный
+  тег отдельным этапом с конфликтными адаптациями и проверками.
 - **Дрейф базы форка от апстрима:** F8 закрыл разрыв — `aurora` содержит
   `upstream/dev` `cec2f02444` (merge `dd132fe741`); дальнейшую синхронизацию
   выполнять при каждом бампе пина Rune в `opencode` и минимум раз в месяц

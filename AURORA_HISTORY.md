@@ -2661,3 +2661,67 @@ test regular, `rpm-validator -p regular` OK), Device TrustPhone T1
   отдельно не проверялись. Временные target-каталоги, логи и скриншоты
   удалены; эмулятор остановлен; пакет `2.6.3-3` оставлен установленным на
   эмуляторе и T1.
+
+## 2026-12-21 — техдолг `cli.rs` и правило синхронизации opencode по релизным тегам (Compiled + guardrails)
+
+Уровень: **Compiled + guardrails** (host; тесты не добавлялись и не
+запускались — политика `packages/desktop`; RPM/эмулятор/устройство не
+пересобирались).
+
+- **Техдолг `cli.rs`:** `packages/desktop/apps/desktop/src/workspace/servers/
+  sidecar/cli.rs` (800/800 строк, жёсткий лимит guardrails) разделён на
+  каталог `sidecar/cli/`: `mod.rs` (519 строк — резолв, версии и поиск CLI)
+  и `stage.rs` (298 строк — staging, stage-кэш и очистка стадий). `mod cli;`
+  в `sidecar/mod.rs` не менялся; `#![forbid(unsafe_code)]` сохранён;
+  поведение, cfg-ветки (включая Linux+Аврору: bundled CLI напрямую из
+  `/opt/app`, фоновая очистка legacy-стадий) и `pub(super)`-API сохранены.
+  Новых зависимостей, тестов и `unsafe` нет.
+- **Правило апстрима opencode:** в корневом `AGENTS.md` (§1, §2.1, §6),
+  `AURORA_FORK.md`, `AURORA_PLAN.md` и `packaging/aurora/README.md`
+  зафиксировано: ванильный `anomalyco/opencode` забирается в `avrora`
+  только по релизным тегам `vX.Y.Z` (`git fetch upstream --tags`,
+  `git merge vX.Y.Z` в `avrora`), не из `dev`/`main`/`beta` и не по
+  произвольным коммитам; версия тега = `package.json` = `Version` RPM =
+  `AURORA_CLI_VERSION`. Правило для форка Rune (`upstream/dev`) не менялось.
+  Зафиксировано расхождение: текущая база `avrora` — dev-снимок
+  `c2a9b72cb3` (221 коммит в `dev` от общего предка `8ab0a0bf70` с релизным
+  коммитом `v2.6.3` = `af61279cc0`, который в `dev` не входит); следующая
+  синхронизация должна перевести базу на релизный тег.
+- **Проверки:** `cargo check -p opencode-desktop` — OK (только
+  пре-существующие предупреждения); `scripts/guardrails.sh` — 14/14, в том
+  числе с `git add -N` для новых файлов (guardrails идут по `git ls-files`,
+  поэтому untracked-файлы дополнительно прогнаны `file-size.sh` и
+  `folder-shape.sh`: errors 0); `cli/mod.rs` 519, `cli/stage.rs` 298 строк;
+  `git diff --check` чисто. Независимое ревью: blocker/major нет, 3 minor
+  закрыты — перепроверка guardrails с учётом новых файлов, `executable_name`
+  возвращена в приватную видимость (API не расширен), в `AURORA_FORK.md`
+  `Release 2` → `Release 3`; уточнена формулировка про 221 коммит
+  (`dev` от общего предка `8ab0a0bf70`, тег `v2.6.3` в `dev` не входит).
+- Изменения закоммичены в ветке `avrora`; на момент записи RPM/эмулятор/
+  устройство не пересобирались (Release 4 — см. запись ниже).
+
+## 2026-12-21 — RPM Release 4 после техдолга `cli` (Compiled + RPM)
+
+Уровень: **Compiled + RPM** (x86_64, aarch64; подпись test regular,
+`rpm-validator -p regular` OK с warning пустого rpath); эмулятор/устройство
+не запускались, установка не выполнялась.
+
+- Спека поднята до `Version: 2.6.3`, `Release: 4` (новая сборка порта после
+  разделения `sidecar/cli.rs` на `cli/mod.rs` + `cli/stage.rs`).
+- `AURORA_BUILD_JOBS=12 ./build.sh x86_64`: бинарник 234 218 368 байт
+  (sha256 `b44b3da8790c6295d9e3b41d88c772c34452d784d336962ddf46e732f9d725a5`),
+  RPM `ru.lifeteo.opencode-2.6.3-4.x86_64.rpm` 222 667 873 байт
+  (sha256 `0648d1b1ad95ab77a447e933529d25ca6755096cce7a8d1e2d380ea078238e37`).
+- `AURORA_BUILD_JOBS=12 ./build.sh aarch64`: бинарник 212 566 832 байт
+  (sha256 `fe74099d4048dbe078f3e6f7c319774a416ea17b6f9dce07c3612108eb767160`),
+  RPM `ru.lifeteo.opencode-2.6.3-4.aarch64.rpm` 217 029 459 байт
+  (sha256 `94fa8a04a255bae47cadb3798b86693f0f099f0e1dfc16c57f9cec6fc038da1f`).
+  (После aarch64-сборки x86_64 RPM пересобран повторно — `build.sh` очищает
+  `.rpmbuild` на каждый запуск; aarch64 RPM сохранён.)
+- `AURORA_BUILD_JOBS=12 ./build.sh armv7hl`: **ошибка компиляции форка Rune**
+  `crates/rune-staging/src/owned.rs:27` — `const assert!(size_of::<OwnedBuffer>()
+  == size_of::<rune_gpu::Buffer>())` на 32-битном ARM (после F8; до F8
+  armv7hl собирался). Нужна правка форка/пин; RPM не создан.
+- Артефакты: `.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.3-4.x86_64.rpm`,
+  `.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-2.6.3-4.aarch64.rpm`; временные
+  target-каталоги, `.aurora-build`, `bin/` и логи удалены.
