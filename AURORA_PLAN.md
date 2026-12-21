@@ -1,6 +1,26 @@
 # AURORA_PLAN — план портирования OpenCode (Rune) на ОС Аврора
 
 Обновлено: 2026-12-21. Рабочая ветка — `avrora` в `opencode/`.
+
+**Последнее обновление (2026-12-21, клавиатура Maliit):** экранная клавиатура
+больше не перекрывает поле ввода чата и другие поля — `rune-window` читает
+Maliit `updateInputMethodArea` (форматы `y>0` на эмуляторе 5.2.0 и
+высота-only `(0,0,w,h)` на TrustPhone T1 5.2.2) и отдаёт `keyboard_inset`
+через `Window::ime_keyboard_inset`; `rune-host` на Авроре передаёт его в
+`RuntimeCore::animate_keyboard_inset` (0.18 c ease-out, мгновенно при Reduce
+Motion). Форк `danilvoe/rune` `aurora` закреплён на
+`1902e4a27c03eada3798282dd78f4b902d76a6d8` (`974933c79f`, `615a9196e5`,
+`1902e4a27c`: keyboard inset + `OwnedBuffer` без `Option` на 32-битном ARM);
+пин обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+`packaging/aurora/build.sh`. RPM `2.6.6-8` собран, подписан `test regular` и
+прошёл `rpm-validator -p regular` для **x86_64, aarch64 и armv7hl**
+(armv7hl снова собирается после F8; MVK-T2101/5.1.6 на устройстве не
+проверялся). Проверено на эмуляторе AuroraOS-5.2.0.180 (x86_64) и
+TrustPhone T1 (Aurora 5.2.2.140, aarch64): композер и вводимый текст
+поднимаются над клавиатурой, при скрытии клавиатуры раскладка возвращается,
+тап по полю снова поднимает её; подробности — `docs/aurora-desktop.md` §5t
+и `AURORA_HISTORY.md`.
+
 **F10 (2026-12-21): платформа локального сервера на ОС Аврора реализована и
 проверена** — Compiled/Tested host, RPM `2.6.6-4` x86_64/aarch64 собраны,
 подписаны и провалидированы, Device TrustPhone T1 (Aurora 5.2.2.140):
@@ -38,11 +58,13 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
+ветка `aurora`, закреплённая ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8`
 (F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
 `8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` —,
 safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`, Maliit
-hide/tap: `2ce10f6b44`, проверено на эмуляторе x86_64 и TrustPhone T1; 2026-12-21 скрыты все три
+hide/tap: `2ce10f6b44`; keyboard inset Maliit `974933c79f`/`615a9196e5` и
+`OwnedBuffer` 32-битного ARM `1902e4a27c`; проверено на эмуляторе x86_64 и
+TrustPhone T1; 2026-12-21 скрыты все три
 caption-кнопки Rune на Авроре (`Titlebar::controls(false)` в
 `shell/view/chrome.rs`/`lib.rs`), Release 2, RPM `2.6.3-2` проверен на T1:
 кнопок нет, titlebar/«≡» и боковое меню ниже выреза камеры;
@@ -970,22 +992,29 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
+  ветка `aurora`, ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8`
   (F1–F7, F9, правки 2026-12-20 и F8: OpenURI-интенты `8059394c`, CPU-only
   Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
   `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`, влит `upstream/dev`
   `cec2f02444` — `dd132fe741`; safe area выреза камеры 2026-12-21 —
   `40ebe2d543`/`3ffeb932d9`; Maliit hide/tap — `2ce10f6b44`; `openDirectory`
-  для каталогов — `f3b348d6b6`). Пин обновлён в
-  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
-  Release 3 RPM `2.6.6-3` x86_64/aarch64 собран/подписан/провалидирован и
-  проверен на эмуляторе и T1 (§5r; ранее Release 2 — §5q); armv7hl `ssh` собран, полный armv7hl
-  RPM не собирался (известный блокер `rune-staging/src/owned.rs:27`).
-- **armv7hl не собирается после F8:** `./build.sh armv7hl` падает на
-  компиляции форка Rune — `crates/rune-staging/src/owned.rs:27`
-  `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())`
-  на 32-битном ARM; нужна правка форка (ветка `aurora`) и синхронный бамп
-  пина/пересборка. Ранее (до F8, `6a3472cc`) armv7hl RPM собирался.
+  для каталогов — `f3b348d6b6`; keyboard inset Maliit — `974933c79f`/
+  `615a9196e5`; `OwnedBuffer` без `Option` на 32-битном ARM — `1902e4a27c`).
+  Пин обновлён в `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+  `packaging/aurora/build.sh` на `1902e4a27c…`; RPM `2.6.6-8` x86_64,
+  aarch64 и armv7hl собраны, подписаны `test regular`, прошли
+  `rpm-validator -p regular`; x86_64/aarch64 проверены на эмуляторе и T1
+  (§5t), armv7hl — сборка/подпись/валидатор без устройства
+  (MVK-T2101 недоступен).
+- **armv7hl снова собирается (2026-12-21):** блокер
+  `crates/rune-staging/src/owned.rs:27`
+  (`size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>()`) после F8
+  устранён коммитом форка `1902e4a27c`: на native `OwnedBuffer` —
+  `#[repr(transparent)]` над `rune_gpu::Buffer` (без `Option`), `Option` и
+  `Drop` остаются только на `wasm32`; `./build.sh armv7hl` собрал
+  `ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm`, подпись/валидатор OK. Ранее
+  (до F8, `6a3472cc`) armv7hl RPM также собирался; на MVK-T2101/5.1.6
+  проверка не выполнялась (устройство недоступно).
 - **База opencode синхронизирована с релизным тегом (закрыто 2026-12-21):**
   `avrora` переведена на `v2.6.6` = `bd15a6c20e7fc1af357e209f5627f184e644c40c`
   (2026-12-20); проверки host пройдены, собраны RPM `2.6.6-1` для x86_64 и

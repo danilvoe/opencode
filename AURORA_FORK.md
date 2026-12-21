@@ -14,7 +14,25 @@
 merge-коммитом; предыдущая база — dev-снимок `c2a9b72cb3` (`2.6.3` + 221
 коммит в `dev`, см. `AURORA_HISTORY.md`).
 
-Обновлено: 2026-12-21 (F10 — платформа локального сервера на ОС Аврора).
+Обновлено: 2026-12-21 (Maliit keyboard inset, Release 8).
+Экранная клавиатура Авроры больше не перекрывает поле ввода: форк Rune
+`aurora` (`974933c79f`/`615a9196e5`) декодирует Maliit
+`updateInputMethodArea` (оконный прямоугольник `y>0` на эмуляторе 5.2.0 и
+высота-only `(0,0,w,h)` на TrustPhone T1 5.2.2), хранит область на
+focused-окно, сбрасывает её при скрытии/деактивации/обрыве/смене цели/потере
+фокуса и отдаёт `Window::ime_keyboard_inset`; `rune-host` на Авроре
+передаёт вставку в `RuntimeCore::animate_keyboard_inset` (0.18 c ease-out,
+снэп при Reduce Motion). Коммит `1902e4a27c` дополнительно чинит
+`OwnedBuffer` для 32-битного ARM (`#[repr(transparent)]` без `Option` на
+native, `Option`/`Drop` только на `wasm32`), чем разблокирована сборка
+armv7hl после F8. Пин обновлён на `1902e4a27c03eada3798282dd78f4b902d76a6d8`
+в `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
+RPM `2.6.6-8` собраны, подписаны и прошли `rpm-validator -p regular` для
+x86_64, aarch64 и armv7hl; проверено на эмуляторе AuroraOS-5.2.0.180
+(x86_64) и TrustPhone T1 (5.2.2.140, aarch64) — композер/текст поднимаются
+над клавиатурой и возвращаются при скрытии, тап снова показывает её.
+Подробности — `docs/aurora-desktop.md` §5t и `AURORA_HISTORY.md`.
+Ранее: 2026-12-21 (F10 — платформа локального сервера на ОС Аврора).
 Локальный `opencode-cli` определяет Аврору по `/etc/os-release`
 (`ID=auroraos`), сообщает подробное описание ОС в `<env>`/shell/skill/TUI/
 GitLab User-Agent, открывает URL/пути через `OpenURI` (D-Bus RuntimeManager
@@ -111,7 +129,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `f3b348d6b6f86adfacf059c28696c67e17c48f78`). | появилось — спайк MVP (обновлено 2026-12-21) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `1902e4a27c03eada3798282dd78f4b902d76a6d8`). | появилось — спайк MVP (обновлено 2026-12-21) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. С 2026-12-20 веткой `armv7hl` не используется (реальный desktop собирается через `packaging/aurora/Cross.toml` + `packaging/aurora/Dockerfile.armv7hl`). | появилось — спайк MVP (обновлено 2026-12-20) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 23 прямые git-зависимости Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** и **armv7hl** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`/`Dockerfile.armv7hl`, образы `opencode-aurora-aarch64`/`opencode-aurora-armv7hl`; linker `aarch64-linux-gnu-gcc-12`/`arm-linux-gnueabihf-gcc-12`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf`, для armv7hl — `arm-linux-gnueabihf-strip`); подтягивает/кэширует `opencode-cli` 2.6.6 по архитектуре только для x86_64/aarch64 (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64/armv7hl — кросс-strip в образе); на **armv7hl** `opencode-cli` не входит (Bun CLI для armv7hl не собирается — только внешний сервер). С 2026-12-21 для всех архитектур (включая x86_64) требуется Docker: `Dockerfile.ssh` собирает OpenSSH 9.9p2 (`ssh`, статические libcrypto/zlib, NEEDED только libc/ld-linux, GLIBC max 2.34), `build_ssh` извлекает `bin/<arch>/ssh` (кэш образа `opencode-aurora-ssh-<arch>`, `AURORA_SSH_REBUILD=1`), `build.sh` проверяет ELF/NEEDED/GLIBC/RPATH и `ssh -V` на x86_64. spec `ru.lifeteo.opencode` (Version 2.6.6 — продуктовая версия из `opencode/package.json`, Release — вручную задаваемый номер сборки порта: +1 на новую сборку, сброс в 1 при смене Version; `build.sh` сверяет Version с `opencode/package.json` и для x86_64/aarch64 с `packages/cli/package.json`), `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`, для всех архитектур — `ssh` в `/usr/libexec/ru.lifeteo.opencode/ssh`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1), armv7hl `opencode-desktop` (RPM без CLI, см. `docs/aurora-desktop.md` §5j); 2026-12-21 — нумерация RPM: Version из `opencode/package.json`, Release вручную (номер сборки порта); Release 2 — скрытие caption-кнопок, Device T1; Release 3 — Maliit hide/tap (эмулятор x86_64 и Device T1); Release 4 — пересборка после разделения `cli` (техдолг), x86_64/aarch64 RPM собраны/подписаны/провалидированы; синхронизация с `v2.6.6` (merge, Version 2.6.6, Release 1, `build.sh` патчит 23 Rune-зависимости) — RPM/эмулятор/устройство не пересобирались; Release 2 (2026-12-21, `v2.6.6`) — встроенный `ssh` для SSH-плагина (x86_64/aarch64 RPM собраны/подписаны/провалидированы, Emulator + Device T1), `OpenURI` каталога через `openDirectory` (форк `f3b348d6b6`), Emulator + Device T1; Release 3 (2026-12-21, `v2.6.6`) — версия и номер сборки порта в About (`OPENCODE_RUNE_VERSION`/`OPENCODE_RUNE_BUILD_NUMBER`, `passthrough` в `Cross.toml`), строка о неофициальном форке только на Авроре (x86_64/aarch64 RPM собраны/подписаны/провалидированы, Emulator + Device T1) |
 | `packaging/aurora/Dockerfile.ssh` | Сборка встроенного клиента OpenSSH 9.9p2 (`ssh`) для x86_64/aarch64/armv7hl в Ubuntu 22.04 (GCC 12, glibc 2.35): статическая линковка `libcrypto`/`libz` из multiarch `libssl-dev`/`zlib1g-dev`, tarball закреплён по sha256, проверка ELF/NEEDED/GLIBC/RPATH внутри образа; результат `/out/ssh`, извлекается `build.sh` в `bin/<arch>/ssh`. | появилось — 2026-12-21 (Compiled/RPM: x86_64/aarch64 RPM, armv7hl ssh собран и ELF/NEEDED проверены; Emulator x86_64 + Device T1) |
@@ -170,10 +188,11 @@ Aux-окна плагинов (`plugin_host/aux_windows/host.rs`, `rune::App::ne
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`, F1–F7,
+закреплённая ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8`, F1–F7,
 F9, правки 2026-12-20, F8 — синхронизация с `upstream/dev` `cec2f02444` —,
-safe area выреза камеры 2026-12-21 `40ebe2d543`/`3ffeb932d9` и Maliit
-hide/tap `2ce10f6b44`;
+safe area выреза камеры 2026-12-21 `40ebe2d543`/`3ffeb932d9`, Maliit
+hide/tap `2ce10f6b44`, keyboard inset Maliit `974933c79f`/`615a9196e5`,
+`OwnedBuffer` 32-битного ARM `1902e4a27c`;
 туда же входят фикс `wl_shell configure` и сборка `rune-media-surface` под
 armv7hl); пины/манифесты `packages/desktop` не меняются (F1 выполнен).
 
@@ -216,13 +235,17 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   `dd132fe741` (F8: merge `upstream/dev` `cec2f02444`), `f65280a202` (план F8),
   `40ebe2d543`/`3ffeb932d9` (safe area выреза камеры, 2026-12-21),
   `2ce10f6b44` (Maliit hide/tap, 2026-12-21), `f3b348d6b6` (`OpenURI`
-  каталогов через `openDirectory`, 2026-12-21);
-  закреплённая ревизия — `f3b348d6b6f86adfacf059c28696c67e17c48f78`
+  каталогов через `openDirectory`, 2026-12-21),
+  `974933c79f`/`615a9196e5` (Maliit keyboard inset, 2026-12-21),
+  `1902e4a27c` (`OwnedBuffer` без `Option` на 32-битном ARM, 2026-12-21);
+  закреплённая ревизия — `1902e4a27c03eada3798282dd78f4b902d76a6d8`
   (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl +
-  F8 + safe area + Maliit hide/tap + `openDirectory`; запушена в `origin`).
+  F8 + safe area + Maliit hide/tap + `openDirectory` + keyboard inset +
+  32-bit `OwnedBuffer`; запушена в `origin`).
   Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `f3b348d6b6…` (ранее `2ce10f6b44…`,
-  `3ffeb932d9…`, до него `40ebe2d543…`). Предыдущие aarch64
+  `packaging/aurora/build.sh` обновлён на `1902e4a27c…` (ранее
+  `f3b348d6b6…`, `2ce10f6b44…`, `3ffeb932d9…`, до него `40ebe2d543…`).
+  Предыдущие aarch64
   сборки RPM проверялись с локальных клонов (`81e69c6f…`, затем коммит
   `77f537d6…`; временные клоны после сборки удалены).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
@@ -299,6 +322,10 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
 | `crates/rune-host/src/platform/aurora_safe_area.rs`, `aurora_safe_area_tests.rs`, `platform.rs` | Safe area выреза камеры: на Linux при `ID=auroraos` однократно (до первого кадра, `preload` в `Host::from_app`) через dlopen `libdconf.so.1`/`libglib-2.0.so.0`/`libgobject-2.0.so.0` читает `/desktop/sailfish/silica/cutout_area/{height,width,x,y}` (библиотеки держатся в `OnceLock` на процесс), печатает дамп `RUNE_AURORA_SAFE_AREA ... source=dconf|none`, считает `top = max(height + y, 0) / window_scale`; при переопределённом приложением `XDG_CONFIG_HOME` создаёт read-through symlink `$XDG_CONFIG_HOME/dconf/user` → `$HOME/.config/dconf/user`. 4 unit-теста. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64 и Device T1: `height=80` → `safe_area top=80`, кнопка/меню ниже выреза; коммиты `40ebe2d543`/`3ffeb932d9`, запушены, пин поднят) |
 | `crates/rune-host/src/window/chrome.rs`, `window/host/init.rs` | Вызов `aurora_safe_area::preload()` до первого кадра и `aurora_safe_area::sync(rt, scale)` в `sync_chrome_with_wm_state` (только Linux+Aurora; обычный Linux/нецелевые платформы не меняются); `RuntimeCore::set_safe_area` получает `[top, 0, 0, 0]` в логических точках окна. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64 + Device T1) |
 | `changelog/unreleased/2026-12-21-aurora-cutout-safe-area.md` | Changelog safe area выреза камеры. | появилось — 2026-12-21 (в форке, коммиты `40ebe2d543`/`3ffeb932d9`) |
+| `crates/rune-window/src/unix/wayland/maliit/{client.rs,machine.rs,mod.rs,tests.rs}`, `unix/wayland/{state.rs,event_loop.rs,window/state.rs}`, `window.rs`, `backend.rs`, `unix/backend.rs` | Maliit keyboard inset: `updateInputMethodArea(x,y,w,h)` → `InputEvent::Area` → `Effect::KeyboardArea` → `Window::ime_keyboard_inset` (логическая нижняя вставка в точках окна). Область обновляется только у `Active`+`Shown`, дедуплицируется и сбрасывается на `Hide`/деактивации/обрыве/смене цели/потере фокуса (`remove_seat_focus`, `set_qt_visibility`) и при смерти воркера (все окна); `drain_maliit` принимает `Some` только при совпадении `maliit_target`, focus и `ime_allowed`, `None` — всегда; `should_clear_maliit_target` не затирает новую цель при `Disabled` старого окна. `keyboard_inset_from_area` понимает и оконный прямоугольник с `y>0` (эмулятор 5.2.0: `(0,1129,720,471)`), и height-only `(0,0,w,h)` (T1 5.2.2: `(0,0,720,536)`), скрытие `(0,0,0,0)`/`None` → 0. `WindowBackend::ime_keyboard_inset` по умолчанию `0.0`, Wayland/X11-изоляция, без фичи `wayland-full` — `0.0`. 161 unit-тест `rune-window`. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64 + Device T1; коммиты `974933c79f`/`615a9196e5`) |
+| `crates/rune-host/src/window/linux/aurora_keyboard.rs`, `window/linux.rs`, `window/host/any_host/turn.rs` | `Host::sync_aurora_keyboard_inset` в `about_to_wait_in_turn` (только Linux + `running_on_aurora()`): читает `Window::ime_keyboard_inset`, санитизирует/клампит, при изменении вызывает `RuntimeCore::animate_keyboard_inset(inset, 0.18, EaseOut)` (снэп при Reduced Motion/0 c, dirty/caret-follow внутри рантайма) и запрашивает redraw; при пропавшем окне сбрасывает в 0 через animate(0.0). Обычный Linux/другие платформы не затронуты. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64 + Device T1; коммит `974933c79f`) |
+| `crates/rune-staging/src/owned.rs` | 32-битный ARM: `OwnedBuffer` на native — `#[repr(transparent)]` вокруг `rune_gpu::Buffer` (без `Option`, zero size overhead; `into_inner`/`Deref` учитывают cfg), `Option` и `Drop` с `retire_buffer` — только `wasm32`; снимает падение `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())` на armv7hl после F8. | появилось — 2026-12-21 (Compiled host/armv7; armv7hl RPM `2.6.6-8` собран/подписан/провалидирован; коммит `1902e4a27c`) |
+| `changelog/unreleased/2026-12-21-aurora-maliit-keyboard-inset.md`, `2026-12-21-owned-buffer-armv7-size.md` | Changelog keyboard inset и 32-bit `OwnedBuffer`. | появилось — 2026-12-21 (в форке, `974933c79f`/`615a9196e5`/`1902e4a27c`) |
 
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
@@ -580,7 +607,7 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   домашнего `.ssh` не переживают сессию) — входить по паролю через Askpass
   или `-i` в доступном каталоге (например `~/Documents`);
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444` + safe area `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44`); Windows-only
+  `aurora`, закреплённая ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444` + safe area `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44` + keyboard inset `974933c79f`/`615a9196e5` + 32-bit `OwnedBuffer` `1902e4a27c`); Windows-only
   `handover_tests.rs` не компилировался/не запускался — нецелевая платформа,
   вне объёма порта (`AGENTS.md` §1);
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для

@@ -10,7 +10,9 @@ secure-IME F9, §5j — F6: реальный `opencode-desktop` для armv7hl, 
 pairing и нецелевые платформы, §5m — safe area под вырез камеры на
 эмуляторе и TrustPhone T1, §5n — скрытие caption-кнопок Rune на TrustPhone
 T1, §5q — встроенный OpenSSH `ssh` для SSH-плагина и `OpenURI` каталогов
-через `openDirectory` (Emulator + Device T1)). Уровни: **Emulator** (эмулятор
+через `openDirectory` (Emulator + Device T1), §5t — клавиатура Maliit
+поднимает UI через `keyboard_inset` (Emulator + Device T1) и armv7hl RPM
+снова собирается). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
 aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
 собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
@@ -26,10 +28,10 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   `cec2f02444`, юнит-тесты Rune на хосте; форк
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
   ветка `aurora`, закреплённая ревизия
-  `f3b348d6b6f86adfacf059c28696c67e17c48f78`, коммиты `8059394c`/`c9cb91c9`/
+  `1902e4a27c03eada3798282dd78f4b902d76a6d8`, коммиты `8059394c`/`c9cb91c9`/
   `77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`/`40ebe2d543`/`3ffeb932d9`/
-  `2ce10f6b44`/`f3b348d6b6`); **Compiled + RPM** — cross-сборка
-  armv7hl (§5j).
+  `2ce10f6b44`/`f3b348d6b6`/`974933c79f`/`615a9196e5`/`1902e4a27c`); **Compiled + RPM** — cross-сборка
+  x86_64/aarch64/armv7hl (§5j, §5t).
 - **Host-run** — проверка сборки/ELF и подготовка RPM на хосте.
 
 ## 1. Сборка реального `opencode-desktop` (x86_64, host)
@@ -40,7 +42,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
 - профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1` из
   `packages/desktop/rust-toolchain.toml`;
 - подключение форка Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git)
-  (ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`) без правки
+  (ветка `aurora`, закреплённая ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
   `[patch."https://github.com/anomalyco/rune"]` на 23 прямые git-зависимости
@@ -56,7 +58,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   - `AURORA_BUILD_JOBS` — число параллельных задач (по умолчанию 8);
   - `AURORA_RUNE_FORK_URL` / `AURORA_RUNE_FORK_REV` — переопределение URL
     форка и закреплённой ревизии (по умолчанию форк `danilvoe/rune`, ветка
-    `aurora`, `2ce10f6b44…`);
+    `aurora`, `1902e4a27c…`);
   - `RUSTFLAGS="-C link-arg=-Wl,--export-dynamic"` — экспорт `main` для
     `silica-qt5`/`rpm-validator`.
 
@@ -2201,6 +2203,138 @@ aarch64).
 `packaging/aurora/.rpmbuild/RPMS/`; приложение остановлено, устройство
 возвращено на Home; коммит не выполнялся.
 
+## 5t. 2026-12-21: клавиатура Maliit поднимает UI через `keyboard_inset` (Compiled/Tested host, RPM x86_64/aarch64/armv7hl, Emulator x86_64, Device T1)
+
+**Уровень проверки: Compiled + Tested (host), RPM x86_64/aarch64/armv7hl
+(подпись `test regular`, `rpm-validator -p regular` — OK), Emulator
+(AuroraOS-5.2.0.180, x86_64), Device (TrustPhone T1, Aurora 5.2.2.140,
+aarch64). MVK-T2101/5.1.6/armv7hl на устройстве не проверялся.**
+
+### Причина и реализация
+
+- **Симптом:** при показе экранной клавиатуры Maliit поле ввода в чате (и
+  нижние элементы других форм/диалогов) скрывалось под клавиатурой:
+  `updateInputMethodArea` в `rune-window` декодировался и игнорировался,
+  `Cx::keyboard_inset()` оставался `0`, а окно Авроры не сжимается
+  композитором. Документация Авроры (`aurora-docs` 5.2.x,
+  `guides/keyboard/keyboard`) подтверждает, что у приложений область окна
+  уменьшается при показе клавиатуры; Qt `QInputMethod::keyboardRectangle` —
+  геометрия клавиатуры в координатах окна.
+- **Форк Rune (`rune-aurora`, ветка `aurora`, коммиты
+  `974933c79f`/`615a9196e5`/`1902e4a27c`):**
+  - `maliit/client.rs` декодирует `updateInputMethodArea(x,y,w,h)` в
+    `InputEvent::Area`; `machine.rs` хранит область только у
+    `Active`+`PanelState::Shown`, эмитит `Effect::KeyboardArea` при
+    изменении и сбрасывает её на `Hide`, деактивации, `ActivationLost`,
+    `Disconnected`, смене цели; поздняя `Area` при скрытой панели
+    игнорируется.
+  - `state.rs`/`window/state.rs`: `drain_maliit` принимает `Some` только
+    при совпадении `maliit_target`, `has_focus()` и `ime_allowed`, `None`
+    применяет всегда; при смерти воркера очищает области всех окон;
+    `should_clear_maliit_target` не затирает новую цель при `Disabled`
+    старого окна; `remove_seat_focus`/`set_qt_visibility` сбрасывают
+    область при потере фокуса. `keyboard_inset_from_area` поддерживает
+    оба формата Maliit: оконный прямоугольник с `y>0` (эмулятор 5.2.0:
+    `(0,1129,720,471)` → 471 pt) и height-only `(0,0,w,h)` (T1 5.2.2:
+    `(0,0,720,536)` → 536 pt); скрытие `(0,0,0,0)`/`None` → 0.
+  - `Window::ime_keyboard_inset` (`WindowBackend` по умолчанию `0.0`;
+    Wayland/X11-изоляция, без `wayland-full` — `0.0`) отдаёт нижнюю
+    вставку в логических точках окна.
+  - `crates/rune-host/src/window/linux/aurora_keyboard.rs` +
+    `about_to_wait_in_turn` (только Linux + `running_on_aurora()`):
+    `sync_aurora_keyboard_inset` при изменении вызывает
+    `RuntimeCore::animate_keyboard_inset(inset, 0.18, EaseOut)`
+    (dirty/caret-follow и снэп при Reduce Motion внутри рантайма) и
+    запрашивает redraw; при пропавшем окне сбрасывает вставку в 0.
+  - `1902e4a27c` (`rune-staging/src/owned.rs`): `OwnedBuffer` на native —
+    `#[repr(transparent)]` над `rune_gpu::Buffer` без `Option`
+    (`Option`/`Drop` только на `wasm32`), снят провал
+    `const assert!(size_of::<OwnedBuffer>() == size_of::<rune_gpu::Buffer>())`
+    на 32-битном ARM после F8 — armv7hl RPM снова собирается.
+  - Changelog форка: `2026-12-21-aurora-maliit-keyboard-inset.md`,
+    `2026-12-21-owned-buffer-armv7-size.md`; пин `rev` в
+    `opencode/aurora/Cargo.toml`/`Cargo.lock` и
+    `packaging/aurora/build.sh` обновлён на `1902e4a27c…`.
+- **Проверки host:** `cargo test -p rune-window --lib --features
+  wayland,wayland-dlopen` — **161 passed**; `cargo check -p rune-window
+  --features wayland-core` — OK; `cargo check -p rune-host --lib` — OK;
+  `cargo clippy -p rune-window --lib --features wayland,wayland-dlopen` —
+  без новых замечаний; `cargo clippy -p rune-host --lib -- -A
+  clippy::let-underscore-must-use` — без новых замечаний (исходный
+  `platform/aurora_safe_area.rs:162` падает на `-D let-underscore-must-use`
+  и не относится к diff); `scripts/file-size.sh`/`folder-shape.sh` —
+  errors 0; `cargo check -p opencode-desktop` в `packages/desktop` — OK;
+  `scripts/guardrails.sh` — 14/14 passed; `bash -n
+  packaging/aurora/build.sh`, `git diff --check` — чисто. `cargo check -p
+  rune-host --tests` по-прежнему падает на пре-существующих несовпадениях
+  тестовых фич апстрима (не связаны с diff).
+- **Ревью:** два раунда независимого ревью (закрыты: поздняя `Area` при
+  скрытой панели, фильтрация по focus/target/`ime_allowed`, очистка всех
+  окон при смерти воркера, сброс при `onscreen_visibility`, dirty-путь
+  `animate_keyboard_inset`, гонка `Disabled` старого окна при target
+  switch, cfg-импорты `wayland-core`, тесты/комментарии), затем короткое
+  ревью дельты height-only `updateInputMethodArea` — OK.
+
+### Сборка и артефакты (Release 8)
+
+- RPM `ru.lifeteo.opencode-2.6.6-8` (signed `test regular`, Key ID
+  `1d8521d0…`, `rpm-validator -p regular` — OK, warning пустого rpath):
+  - x86_64: 206 425 548 байт, sha256
+    `f7190888a1b47813ff456c1fefe80db2f0a03f4b366544330b8f0dbfa65537c5`;
+    бинарник 236 139 776 байт, sha256
+    `c5fe272ba6564ab28aae7d7fb62d4683045a33c9fd2c8785bffed60f4d82a9d4`;
+  - aarch64: 200 776 640 байт, sha256
+    `28476872fc62bda71f49e5e68468ba68de079cc0d36c7f653cf1bd059d958955`;
+    бинарник 214 708 528 байт, sha256
+    `399b5a73d47ce31fa3a1b11595048952b924f6979a80be727a7303578f2f2382`;
+  - armv7hl: 93 532 277 байт, sha256
+    `1b60b3598529acbaa3255205093270d949e40f9cfa260cbff2cb6a316b96148b`;
+    бинарник 206 298 684 байт, sha256
+    `3cf00e2e27975dcfa9394ca2c5abeae4f562383278135c8a67dd5f3e1747c3d3`.
+- RPM-сборка: x86_64 — нативная (кэш `AURORA_DESKTOP_TARGET_DIR`),
+  aarch64/armv7hl — `cross`; для x86_64/aarch64 `AURORA_CLI_DIR` указывал на
+  готовый `opencode-cli` 2.6.6 (Bun 1.4.4 на хосте отсутствовал; CLI не
+  менялся); armv7hl — без CLI. Временные target-каталоги и логи сборки
+  удалены после проверки.
+
+### Emulator (AuroraOS-5.2.0.180, x86_64)
+
+- Установлен `2.6.6-8.x86_64.rpm` (`installed: true, verified: true`),
+  приложение запущено; композер с введённым `kb` находится над клавиатурой
+  (X11/Wayland-окно 720×1600, UI 2×); тап по содержимому скрывает
+  клавиатуру — композер возвращается к нижнему краю; повторный тап по
+  композеру снова показывает клавиатуру и поднимает поле ввода. Ввод
+  (`audb text "kb"`) отображается в поле над клавиатурой.
+
+### Device TrustPhone T1 (Aurora 5.2.2.140, aarch64)
+
+- Установлен `2.6.6-8.aarch64.rpm` (`installed: true, verified: true`);
+  `current -> 2.6.6-8`, sha256 установленного
+  `/opt/app/ru.lifeteo.opencode/current/bin/ru.lifeteo.opencode` =
+  `399b5a73…` совпал со сборкой; разрешения `Internet`/`UserDirs` выданы.
+- Запуск через `audb`: чат открывается, тап по композеру показывает
+  клавиатуру Maliit (RU), при этом поле ввода и кнопки отправки/модели
+  остаются видимыми над клавиатурой; `audb text "kb"` вводит текст в поле;
+  тап по содержимому скрывает клавиатуру — композер возвращается вниз;
+  повторный тап по композеру снова показывает клавиатуру и поднимает поле.
+  На T1 Maliit `updateInputMethodArea(0,0,720,536)` (height-only) —
+  обработан; на эмуляторе `(0,1129,720,471)` — обработан.
+- Ограничение: MVK-T2101 (5.1.6/armv7hl) не проверялся (нет связи с
+  устройством); диалоги/поиск используют тот же `keyboard_inset` в
+  `opencode_ui`/Rune, отдельный сценарий диалога «Добавить сервер» с
+  клавиатурой в этой сессии не перепроверялся (в §5i футер диалога уходил
+  под клавиатуру — теперь должен подниматься тем же механизмом).
+
+### Очистка
+
+Временные target-каталоги `kb-target-*` в `~/.cache/opencode-kb` и `/tmp`,
+скриншоты/логи `/tmp/.private/lifeteo/opencode/*`, `packaging/aurora/bin/`
+и `.aurora-build/`, временные CLI-копии удалены; итоговые RPM
+`2.6.6-8.{x86_64,aarch64,armv7hl}.rpm` оставлены в
+`packaging/aurora/.rpmbuild/RPMS/`; приложение на T1 и эмуляторе
+остановлено, эмулятор остановлен, устройство возвращено на Home; на T1
+установлен пакет `2.6.6-8`, разрешения выданы.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -2275,8 +2409,11 @@ aarch64).
   `Dockerfile.armv7hl`, `Cross.toml`, `terminal/build.rs` → arm-linux-gnueabihf,
   форк `6a3472cc` `rune-media-surface` arm32; RPM без `opencode-cli` и
   валидирован; ELF32/ARM/hard-float/GLIBC 2.35/`main`/без `libatomic`).
-  **MVK-T2101** (5.1.6/armv7hl) не проверялся — устройство было недоступно по
-  сети; TrustPhone T1 (5.2.2/aarch64) проверен на уровне Device (§5h).
+  После F8 сборка armv7hl была снова разблокирована 2026-12-21 (§5t:
+  `OwnedBuffer` `1902e4a27c`, RPM `2.6.6-8.armv7hl` собран/подписан/
+  провалидирован). **MVK-T2101** (5.1.6/armv7hl) не проверялся — устройство
+  было недоступно по сети; TrustPhone T1 (5.2.2/aarch64) проверен на уровне
+  Device (§5h, §5t).
 - Форк Rune F5 (Maliit) закоммичен `baca8d1e` и запушен в ветку `aurora`
   (docs-коммит `868ca7c5`); правки 2026-12-20 (OpenURI-интенты `8059394c`,
   CPU-only Slug-фоллбэк `c9cb91c9`, фикс `wl_shell configure` `77f537d6`,
@@ -2285,11 +2422,12 @@ aarch64).
   `6a3472cc…` (позже F8 — `dd132fe741…`, §5l) в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `f3b348d6b6f86adfacf059c28696c67e17c48f78`
+  ветка `aurora`, закреплённая ревизия `1902e4a27c03eada3798282dd78f4b902d76a6d8`
   (F1–F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
   `cec2f02444` влит merge-коммитом `dd132fe741` + safe area
   `40ebe2d543`/`3ffeb932d9` + Maliit hide/tap `2ce10f6b44` +
-  `openDirectory`-URI `f3b348d6b6`; запушена в
+  `openDirectory`-URI `f3b348d6b6` + keyboard inset
+  `974933c79f`/`615a9196e5` + 32-bit `OwnedBuffer` `1902e4a27c`; запушена в
   `origin`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
