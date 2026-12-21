@@ -4,8 +4,9 @@
 появления отличий; статусы: `нет`, `появилось — перейти`, `заменено`,
 `оставляем: причина`.
 
-Обновлено: 2026-12-21 (F8 — синхронизация форка Rune с `upstream/dev`
-`cec2f02444`, merge-коммит `dd132fe741`, пин обновлён на `dd132fe741…`;
+Обновлено: 2026-12-21 (safe area выреза камеры по dconf — коммиты форка
+`40ebe2d543`/`3ffeb932d9`, пин обновлён на `3ffeb932d9…`; F8 — синхронизация
+форка Rune с `upstream/dev` `cec2f02444`, merge-коммит `dd132fe741`;
 нумерация RPM `ru.lifeteo.opencode`: Version 2.6.3 из `opencode/package.json`,
 Release 1 вручную — номер сборки порта; ранее 2026-12-20 — реальный `opencode-desktop` на эмуляторе
 AuroraOS-5.2.0.180: патч форка Rune F2/F3 и F4 — окно 720×1600, UI 2×,
@@ -60,7 +61,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `dd132fe741b78304c1f6a14ef9cd975c38f4609d`). | появилось — спайк MVP (обновлено 2026-12-21) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`). | появилось — спайк MVP (обновлено 2026-12-21) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. С 2026-12-20 веткой `armv7hl` не используется (реальный desktop собирается через `packaging/aurora/Cross.toml` + `packaging/aurora/Dockerfile.armv7hl`). | появилось — спайк MVP (обновлено 2026-12-20) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** и **armv7hl** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`/`Dockerfile.armv7hl`, образы `opencode-aurora-aarch64`/`opencode-aurora-armv7hl`; linker `aarch64-linux-gnu-gcc-12`/`arm-linux-gnueabihf-gcc-12`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf`, для armv7hl — `arm-linux-gnueabihf-strip`); подтягивает/кэширует `opencode-cli` 2.6.3 по архитектуре только для x86_64/aarch64 (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64/armv7hl — кросс-strip в образе); на **armv7hl** `opencode-cli` не входит (Bun CLI для armv7hl не собирается — только внешний сервер). spec `ru.lifeteo.opencode` (Version 2.6.3 — продуктовая версия из `opencode/package.json`, Release 1 — вручную задаваемый номер сборки порта: +1 на новую сборку, сброс в 1 при смене Version; `build.sh` сверяет Version с `opencode/package.json` и для x86_64/aarch64 с `packages/cli/package.json`), `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1), armv7hl `opencode-desktop` (RPM без CLI, см. `docs/aurora-desktop.md` §5j); 2026-12-21 — нумерация RPM: Version из `opencode/package.json`, Release вручную (номер сборки порта) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
@@ -87,8 +88,9 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`, F1–F7,
-F9, правки 2026-12-20 и F8 — синхронизация с `upstream/dev` `cec2f02444`;
+закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`, F1–F7,
+F9, правки 2026-12-20, F8 — синхронизация с `upstream/dev` `cec2f02444` — и
+safe area выреза камеры 2026-12-21 `40ebe2d543`/`3ffeb932d9`;
 туда же входят фикс `wl_shell configure` и сборка `rune-media-surface` под
 armv7hl); пины/манифесты `packages/desktop` не меняются (F1 выполнен).
 
@@ -128,12 +130,14 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   `6a3472cc` (armv7hl: `rune-media-surface` `fd_len`/`dev_ino` для 32-бит),
   `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5`/`060c7caf`
   (документация),
-  `dd132fe741` (F8: merge `upstream/dev` `cec2f02444`), `f65280a202` (план F8);
-  закреплённая ревизия — `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
+  `dd132fe741` (F8: merge `upstream/dev` `cec2f02444`), `f65280a202` (план F8),
+  `40ebe2d543`/`3ffeb932d9` (safe area выреза камеры, 2026-12-21);
+  закреплённая ревизия — `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
   (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl +
-  F8; запушена в `origin`).
+  F8 + safe area; запушена в `origin`).
   Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `dd132fe741…`. Предыдущие aarch64
+  `packaging/aurora/build.sh` обновлён на `3ffeb932…` (ранее `40ebe2d543…`,
+  до него `dd132fe741…`). Предыдущие aarch64
   сборки RPM проверялись с локальных клонов (`81e69c6f…`, затем коммит
   `77f537d6…`; временные клоны после сборки удалены).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
@@ -204,6 +208,10 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
 | `crates/rune-window/src/unix/wayland/{state.rs,maliit/machine.rs,maliit/tests.rs}` | F9: `MaliitTarget` не получает `ime_cursor_area` для `ImePurpose::Password` (включая stale-курсор предыдущего поля), а `state_information` не публикует `cursorRectangle` для password-цели; клавиатура по-прежнему показывается через `Show`; новый тест `password_target_never_publishes_cursor_rectangle`. | появилось — 2026-12-20 (Compiled + Tested host: `rune-window` 130 passed с `wayland,wayland-dlopen`, `wayland-core` check OK; Emulator x86_64 + Device T1; коммит `b23ef826`) |
 | `crates/rune/src/input/host_events/ime_linux_tests.rs`, `ime_win32_tests.rs`, `crates/rune/src/input/host_events_ime_tests.rs` | F9: host-тесты политики/шага `ImeSync` (пароль на Авроре, отказ без политики, отсутствие cursor area даже при заданном `area`, порядок `ime_ops`, переход normal→secure→normal, `clear()`, отказ/возврат purpose), маршрутизации secure-коммита как `ImeCommit` и игнора preedit/пустого commit/не-Aurora/multiline, обычного non-secure поля на Aurora; Windows-тесты дополнены `secure_password: false`. | появилось — 2026-12-20 (Compiled + Tested host: 28 passed в `input::host_events::ime`, 23 passed `secure_text`) |
 | `changelog/unreleased/2026-12-20-aurora-secure-ime.md` | F9: changelog Aurora secure-IME политики. | появилось — 2026-12-20 (в форке, коммит `b23ef826`) |
+
+| `crates/rune-host/src/platform/aurora_safe_area.rs`, `aurora_safe_area_tests.rs`, `platform.rs` | Safe area выреза камеры: на Linux при `ID=auroraos` однократно (до первого кадра, `preload` в `Host::from_app`) через dlopen `libdconf.so.1`/`libglib-2.0.so.0`/`libgobject-2.0.so.0` читает `/desktop/sailfish/silica/cutout_area/{height,width,x,y}` (библиотеки держатся в `OnceLock` на процесс), печатает дамп `RUNE_AURORA_SAFE_AREA ... source=dconf|none`, считает `top = max(height + y, 0) / window_scale`; при переопределённом приложением `XDG_CONFIG_HOME` создаёт read-through symlink `$XDG_CONFIG_HOME/dconf/user` → `$HOME/.config/dconf/user`. 4 unit-теста. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64: `height=80` → `safe_area top=80`; Device T1 ожидает подключения; коммиты `40ebe2d543`/`3ffeb932d9`, запушены, пин поднят) |
+| `crates/rune-host/src/window/chrome.rs`, `window/host/init.rs` | Вызов `aurora_safe_area::preload()` до первого кадра и `aurora_safe_area::sync(rt, scale)` в `sync_chrome_with_wm_state` (только Linux+Aurora; обычный Linux/нецелевые платформы не меняются); `RuntimeCore::set_safe_area` получает `[top, 0, 0, 0]` в логических точках окна. | появилось — 2026-12-21 (Compiled + Tested host; Emulator x86_64; Device T1 ожидает подключения) |
+| `changelog/unreleased/2026-12-21-aurora-cutout-safe-area.md` | Changelog safe area выреза камеры. | появилось — 2026-12-21 (в форке, коммиты `40ebe2d543`/`3ffeb932d9`) |
 
 Поведение обычного desktop Wayland сохранено: при наличии `xdg_wm_base`
 используется прежняя xdg-ветка с прежним порядком запросов;
@@ -472,7 +480,7 @@ armv7hl); пины/манифесты `packages/desktop` не меняются (
   файл», открывается URI каталога (`~/Downloads`); `rune::reveal_path`
   асинхронный/best-effort — ошибка в логе, не в UI;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444`); Windows-only
+  `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444` + safe area `40ebe2d543`/`3ffeb932d9`); Windows-only
   `handover_tests.rs` не компилировался/не запускался — нецелевая платформа,
   вне объёма порта (`AGENTS.md` §1);
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для

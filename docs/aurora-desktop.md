@@ -1,13 +1,14 @@
 # Реальный `opencode-desktop` на ОС Аврора: технический отчёт
 
-Дата проверки: 2026-12-20 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
+Дата проверки: 2026-12-21 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
 песочницы, локальный сервер/`opencode-cli`, §5c — F5 Maliit IME, `Export
 logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера, §5e —
 clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и Aurora
 `OpenURI` для reveal/open_path/open_url, §5h — реальный `opencode-desktop`
 на TrustPhone T1 (Aurora 5.2.2.140, aarch64), §5i — внешний сервер и
 secure-IME F9, §5j — F6: реальный `opencode-desktop` для armv7hl, TLS/DNS/
-pairing и нецелевые платформы). Уровни: **Emulator** (эмулятор
+pairing и нецелевые платформы, §5m — safe area под вырез камеры на
+эмуляторе). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
 aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
 собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
@@ -23,8 +24,8 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   `cec2f02444`, юнит-тесты Rune на хосте; форк
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
   ветка `aurora`, закреплённая ревизия
-  `dd132fe741b78304c1f6a14ef9cd975c38f4609d`, коммиты `8059394c`/`c9cb91c9`/
-  `77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`); **Compiled + RPM** — cross-сборка
+  `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`, коммиты `8059394c`/`c9cb91c9`/
+  `77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`/`40ebe2d543`/`3ffeb932d9`); **Compiled + RPM** — cross-сборка
   armv7hl (§5j).
 - **Host-run** — проверка сборки/ELF и подготовка RPM на хосте.
 
@@ -36,7 +37,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
 - профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1` из
   `packages/desktop/rust-toolchain.toml`;
 - подключение форка Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git)
-  (ветка `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`) без правки
+  (ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
   `[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей
@@ -1567,6 +1568,68 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
 - RPM/эмулятор/устройство не пересобирались и не проверялись (уровень
   Compiled + Tested host).
 
+## 5m. 2026-12-21: safe area под вырез камеры (Compiled + Tested host, Emulator; Device T1 ожидает)
+
+Уровень: **Compiled + Tested host** (4 unit-теста `aurora_safe_area`,
+`cargo check -p rune-host --all-features`, clippy/`file-size` errors 0,
+два раунда независимого ревью) и **Emulator** (AuroraOS-5.2.0.180, x86_64).
+**Device** TrustPhone T1 в этой сессии не проверялся — требуется подключение
+устройства.
+
+### Причина и исправление
+
+- На T1 вырез (`cutout_area` `height=80`, `width=63`, `x=31` физических px)
+  перекрывал кнопку «≡» (app menu) узкого titlebar (`x=8..44 pt`,
+  `y=8..36 pt`): на Linux `Cx::safe_area()` оставался нулевым, поэтому
+  `root.pt(top)` в OpenCode (`shell/view/mod.rs`) не сдвигал UI.
+- Форк Rune (`rune-aurora`, ветка `aurora`, коммиты `40ebe2d543` и
+  `3ffeb932d9`, пин `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`): новый
+  `crates/rune-host/src/platform/aurora_safe_area.rs` через dlopen
+  `libdconf.so.1` / `libglib-2.0.so.0` / `libgobject-2.0.so.0` читает
+  `/desktop/sailfish/silica/cutout_area/{height,width,x,y}` один раз за
+  процесс (до первого кадра: `preload()` в `Host::from_app`), печатает
+  однократный дамп `RUNE_AURORA_SAFE_AREA ... source=dconf|none` и отдаёт в
+  `RuntimeCore::set_safe_area` `[top, 0, 0, 0]`, где
+  `top = max(height + y, 0) / window.scale_factor()` (логические точки окна).
+  OpenCode сам делит `Cx::safe_area()` на `zoom` (2×) и получает `40 pt`.
+- На эмуляторе выяснилось: OpenCode на Авроре переопределяет
+  `XDG_CONFIG_HOME` на `~/.config/ru.lifeteo/opencode`, из-за чего
+  `dconf_client_read` (`user-db:user` → `$XDG_CONFIG_HOME/dconf/user`)
+  возвращал NULL. `ensure_dconf_user_db()` создаёт read-through symlink
+  `$XDG_CONFIG_HOME/dconf/user` → `$HOME/.config/dconf/user`, если его нет
+  (битый symlink пересоздаёт; ошибки игнорируются; реальная БД не меняется).
+- `aurora-docs` (2026-12-21, `doc/software_development/guides/qml/screen_insets`,
+  `latest`) описывает `SafeZoneRect.insets` только для QML; dconf-ключи в
+  документации не описаны и взяты из локального SDK
+  (`libsailfishsilica`/Flutter-эмбеддер `libaurora_embedder.so` читает
+  `/desktop/sailfish/silica/cutout_area/height` через libdconf) и факта T1
+  из §5h.
+
+### Эмулятор x86_64
+
+- В dconf эмулятора записаны `cutout_area`: `height=80`, `width=63`, `x=31`,
+  `y=0`. После перезапуска приложения в журнале:
+  `RUNE_AURORA_SAFE_AREA cutout_height=80 width=63 x=31 y=0 window_scale=1.0 safe_area=[80.00, 0.00, 0.00, 0.00] source=dconf`.
+- Для проверки `source=none` (до записи ключей/без symlink) дамп печатал
+  `cutout_height=none ... safe_area=[0.00, 0.00, 0.00, 0.00] source=none error=cutout_area/height unset`.
+- RPM `ru.lifeteo.opencode-2.6.3-1.x86_64.rpm` 222 617 538 байт, sha256
+  `cf15f16660e79e2be8023efa9b1a555f847688b2153cc3b88a46d24bbaa9d90a`;
+  бинарник 234 015 872 байт, sha256
+  `57e57ca0084ab324b3d1864b19e4fa8ba47d02232c7b8cfbc38dc8989c486d10`
+  (совпал с установленным в `/opt/app/ru.lifeteo.opencode/2.6.3-1/bin/`),
+  test regular, `rpm-validator -p regular` OK.
+- APM не заменил установленный пакет с тем же `2.6.3-1`
+  (`alreadyInstalled: true, changed: false`), поэтому выполнены
+  `package uninstall` → `package install`, затем `permission grant`.
+  Symlink `~/.config/ru.lifeteo/opencode/dconf/user -> ~/.config/dconf/user`
+  создан уже из песочницы; после этого дамп и layout подтверждены.
+- UI (скриншоты 360×800): верхняя полоса 40 pt под вырезом, titlebar и
+  кнопка «≡» ниже (y≈57), меню открывается ниже зоны выреза; тап по «≡» и
+  пункты меню работают.
+- Очистка: тестовые ключи `cutout_area/*` в dconf эмулятора сброшены,
+  приложение остановлено и пакет снят (`package uninstall`), тестовые
+  данные/конфиг приложения и временные файлы эмулятора/хоста удалены.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -1643,9 +1706,10 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   `6a3472cc…` (позже F8 — `dd132fe741…`, §5l) в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
+  ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
   (F1–F5, F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
-  `cec2f02444` влит merge-коммитом `dd132fe741`; запушена в `origin`).
+  `cec2f02444` влит merge-коммитом `dd132fe741` + safe area
+  `40ebe2d543`/`3ffeb932d9`; запушена в `origin`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
 

@@ -29,9 +29,10 @@ CPU/память и `wl_shm`-слоты (2 из 3 заняты), провере�
 `TRUST` и реальным office-engine `0.5.1-11` (`Only` → `degraded_paint`;
 `Auto/gpu` → `needs_gpu=Effect`; egg по-прежнему требует GPU). Форк
 [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-ветка `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
-(F1–F7, F9, правки 2026-12-20 и F8: влит `upstream/dev` `cec2f02444` —
-`8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`;
+ветка `aurora`, закреплённая ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
+(F1–F7, F9, правки 2026-12-20, F8: влит `upstream/dev` `cec2f02444` —
+`8059394c`/`c9cb91c9`/`77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741` — и
+safe area выреза камеры 2026-12-21: `40ebe2d543`/`3ffeb932d9`;
 Compiled + Tested host; `avrora` запушена в `origin`, `aurora` — в форк).
 Устройство в сессии 2026-12-19 не проверялось (TrustPhone T1 по USB получил
 DHCP, но не отвечал на ARP/ICMP, SSH был недоступен); 2026-12-20 TrustPhone
@@ -624,7 +625,9 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
    закрыто 2026-12-20):** проверка на устройстве: T1/5.2.2/aarch64 выполнен
    (§5h: 720×1600, UI 2×, статусбар скрыт, `qt_surface_extension`, тач,
    меню, второе окно, `theme_pixel_ratio=1.25`/`cutout_area` учтены как
-   факт); остаётся MVK-T2101 (5.1.6/armv7hl, другой рендер/нет Vulkan,
+   факт; 2026-12-21 safe area выреза камеры из dconf реализована в форке
+   `40ebe2d543`/`3ffeb932d9` и проверена на эмуляторе x86_64; остаётся
+   Device-проверка на T1 после подключения устройства и MVK-T2101 (5.1.6/armv7hl, другой рендер/нет Vulkan,
    высота статусбара/safe-area, `theme_pixel_ratio`); copy/paste в UI
    opencode проверен 2026-12-20, включая внешнюю вставку из
    `wl_data_source`-probe на эмуляторе и запись в Notes на T1; второе/
@@ -807,11 +810,12 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   не открываются. `UserDirs` проверены на эмуляторе x86_64 и T1
   (§5b/§5h); не проверялись MVK-T2101/5.1.6/armv7hl.
 - Форк Rune опубликован и закреплён: `https://github.com/danilvoe/rune.git`,
-  ветка `aurora`, ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
+  ветка `aurora`, ревизия `3ffeb932d9a5f37677eeecbaeabf8180b0e00755`
   (F1–F7, F9, правки 2026-12-20 и F8: OpenURI-интенты `8059394c`, CPU-only
   Slug-фоллбэк `c9cb91c9`, `wl_shell configure` `77f537d6`, secure-IME
   `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`, влит `upstream/dev`
-  `cec2f02444` — `dd132fe741`). Пин обновлён в
+  `cec2f02444` — `dd132fe741`; safe area выреза камеры 2026-12-21 —
+  `40ebe2d543`/`3ffeb932d9`). Пин обновлён в
   `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`;
   RPM x86_64/aarch64 проверены на эмуляторе и T1 с предыдущей ревизией,
   после F8 пересборка RPM/эмулятор/устройство не выполнялись.

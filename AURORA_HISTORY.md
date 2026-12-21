@@ -2378,3 +2378,86 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   aarch64/armv7hl не запускалась. Компиляторные предупреждения сборки
   (`private_interfaces`, `unused_imports`/`dead_code`, linker-messages) —
   не ошибки и к изменению нумерации не относятся.
+
+## 2026-12-21 — safe area под вырез камеры (Compiled + Tested host, Emulator; Device T1 ожидает)
+
+**Уровень проверки: Compiled + Tested host, Emulator x86_64.** TrustPhone T1
+в этой сессии не подключался; Device-проверка ожидает подключения устройства.
+
+### Причина
+
+- На TrustPhone T1 вырез (`cutout_area`: `height=80`, `width=63`, `x=31`
+  физических px) перекрывал кнопку «≡» (app menu) узкого titlebar
+  (`x=8..44 pt`, `y=8..36 pt`): на Linux `Cx::safe_area()` в Rune оставался
+  `[0,0,0,0]`, поэтому `root.pt(top)` в OpenCode (`shell/view/mod.rs`) не
+  сдвигал UI.
+- `aurora-docs` (`doc/software_development/guides/qml/screen_insets`, `latest`,
+  2026-12-21) описывает `SafeZoneRect.insets` только для QML; dconf-ключи не
+  документированы и взяты из локального SDK (`libsailfishsilica`/Flutter-
+  эмбеддер `libaurora_embedder.so` читает
+  `/desktop/sailfish/silica/cutout_area/height` через libdconf) и факта T1
+  (§5h).
+
+### Реализовано в форке Rune (`rune-aurora`, ветка `aurora`)
+
+- Коммиты `40ebe2d5435a458da2c55a5d259e88b1f19d7a81` и
+  `3ffeb932d9a5f37677eeecbaeabf8180b0e00755` (запушены в `origin/aurora`),
+  пин обновлён в `opencode/aurora/Cargo.toml`, `opencode/aurora/Cargo.lock`,
+  `opencode/packaging/aurora/build.sh`.
+- Новый `crates/rune-host/src/platform/aurora_safe_area.rs` (+
+  `aurora_safe_area_tests.rs`, регистрация в `platform.rs`): на Linux при
+  `ID=auroraos` библиотеки `libdconf.so.1`/`libglib-2.0.so.0`/
+  `libgobject-2.0.so.0` держатся в `OnceLock` на процесс; один раз до первого
+  кадра (`preload()` в `Host::from_app`, `window/host/init.rs`) читаются
+  `/desktop/sailfish/silica/cutout_area/{height,width,x,y}`; печатается
+  однократный дамп `RUNE_AURORA_SAFE_AREA ... source=dconf|none`;
+  `sync(rt, scale)` в `sync_chrome_with_wm_state` (`window/chrome.rs`)
+  выставляет `RuntimeCore::set_safe_area([top,0,0,0])`, где
+  `top = max(height + y, 0) / window_scale` (логические точки окна; OpenCode
+  сам делит на `zoom` 2× → 40 pt).
+- На эмуляторе выявлено: OpenCode на Авроре переопределяет
+  `XDG_CONFIG_HOME` на `~/.config/ru.lifeteo/opencode`, из-за чего
+  `dconf_client_read` (`user-db:user` → `$XDG_CONFIG_HOME/dconf/user`)
+  возвращает NULL. `ensure_dconf_user_db()` создаёт read-through symlink
+  `$XDG_CONFIG_HOME/dconf/user` → `$HOME/.config/dconf/user` (если элемента
+  нет; битый symlink пересоздаёт, ошибки игнорирует, реальная БД не
+  меняется).
+- Changelog: `rune-aurora/changelog/unreleased/2026-12-21-aurora-cutout-safe-area.md`.
+- Host-проверки: `cargo test -p rune-host --lib aurora_safe_area --features
+  test-hooks` — 4 passed; `cargo check -p rune-host --all-features` — OK;
+  `scripts/file-size.sh` — errors 0; `git diff --check` — чисто. Независимое
+  ревью (2 раунда): major `dlclose` GLib/GObject/libdconf исправлен
+  удержанием библиотек в `OnceLock`; minor формула `max(height+y,0)`,
+  предзагрузка до первого кадра и обработка битого symlink/относительных
+  `HOME`/`XDG_CONFIG_HOME` исправлены.
+
+### Эмулятор (AuroraOS-5.2.0.180, x86_64)
+
+- В dconf эмулятора записаны `cutout_area`: `height=80`, `width=63`, `x=31`,
+  `y=0`; после перезапуска в journald:
+  `RUNE_AURORA_SAFE_AREA cutout_height=80 width=63 x=31 y=0 window_scale=1.0 safe_area=[80.00, 0.00, 0.00, 0.00] source=dconf`.
+  До записи ключей/без symlink дамп печатал `cutout_height=none ...
+  safe_area=[0.00, 0.00, 0.00, 0.00] source=none error=cutout_area/height unset`.
+- RPM `ru.lifeteo.opencode-2.6.3-1.x86_64.rpm` 222 617 538 байт, sha256
+  `cf15f16660e79e2be8023efa9b1a555f847688b2153cc3b88a46d24bbaa9d90a`;
+  бинарник 234 015 872 байт, sha256
+  `57e57ca0084ab324b3d1864b19e4fa8ba47d02232c7b8cfbc38dc8989c486d10`
+  (совпал с установленным), test regular, `rpm-validator -p regular` OK.
+- APM не заменил установленный пакет с тем же `2.6.3-1`
+  (`alreadyInstalled: true, changed: false`), поэтому выполнены
+  `package uninstall` → `package install` и `permission grant`; symlink
+  `~/.config/ru.lifeteo/opencode/dconf/user -> ~/.config/dconf/user` создан
+  автоматически из песочницы, дамп и layout подтверждены.
+- UI (скриншоты 360×800): верхняя полоса 40 pt под вырезом, titlebar и
+  кнопка «≡» ниже (y≈57), меню открывается ниже зоны выреза; тап по «≡» и
+  пункты меню работают.
+- Очистка: тестовые ключи `cutout_area/*` в dconf сброшены, приложение
+  остановлено, пакет снят (`package uninstall`), данные/конфиг приложения и
+  временные файлы эмулятора/хоста удалены.
+
+### Открыто
+
+- **Device T1:** нужно подключить TrustPhone T1; проверить дамп с реальным
+  `cutout_area` (`height=80`), внешний вид и тап по «≡»/меню на устройстве,
+  затем обновить отчёты.
+- MVK-T2101/5.1.6 и armv7hl не проверялись.
