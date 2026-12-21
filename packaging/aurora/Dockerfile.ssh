@@ -1,0 +1,162 @@
+# Сборка встроенного клиента OpenSSH (ssh) для ОС Аврора.
+#
+# На Авроре firejail с --private-bin=<пакет> скрывает системный /usr/bin/ssh,
+# поэтому SSH-плагин OpenCode запускает ssh из %{_libexecdir}/%{name}/ssh
+# (на устройстве — /opt/app/<пакет>/<версия>/libexec/ssh). Образ собирает
+# OpenSSH portable 9.9p2 (тот же мажор, что OpenSSH_9.9p2 в системе) для
+# x86_64, aarch64 или armv7hl (ARG ARCH).
+#
+# База — Ubuntu 22.04: GCC 12 и glibc 2.35 (не новее glibc 2.38 на устройствах
+# Aurora 5.1/5.2). libcrypto (OpenSSL 3.0) и libz линкуются статически
+# (-Wl,-Bstatic -lcrypto -lz -Wl,-Bdynamic, архивы .a из libssl-dev/zlib1g-dev),
+# поэтому у ssh остаются только системные NEEDED (libc/ld-linux, при
+# необходимости libdl/libpthread/libresolv).
+#
+# Сборка (из packaging/aurora):
+#   docker build --build-arg ARCH=x86_64  -f Dockerfile.ssh -t opencode-aurora-ssh-x86_64  .
+#   docker build --build-arg ARCH=aarch64 -f Dockerfile.ssh -t opencode-aurora-ssh-aarch64 .
+#   docker build --build-arg ARCH=armv7hl -f Dockerfile.ssh -t opencode-aurora-ssh-armv7hl .
+# Готовый бинарник лежит в образе в /out/ssh.
+FROM ubuntu:22.04
+
+ARG ARCH=x86_64
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV TZ=UTC
+SHELL ["/bin/bash", "-c"]
+
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
+
+# amd64-пакеты — из обычных зеркал, arm64/armhf — из ports. Без [arch=...] apt
+# пытается искать чужую архитектуру в amd64-репозитории и падает.
+RUN set -euo pipefail; \
+    case "$ARCH" in \
+        x86_64) \
+            apt-get update; \
+            apt-get install --assume-yes --no-install-recommends \
+                make gcc-12 libc6-dev libssl-dev zlib1g-dev binutils file curl ca-certificates; \
+            ;; \
+        aarch64) \
+            sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list; \
+            printf '%s\n' \
+                'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy main universe' \
+                'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe' \
+                'deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports jammy-security main universe' \
+                > /etc/apt/sources.list.d/arm64.list; \
+            dpkg --add-architecture arm64; \
+            apt-get update; \
+            apt-get install --assume-yes --no-install-recommends \
+                make binutils gcc-12-aarch64-linux-gnu libc6-dev-arm64-cross binutils-aarch64-linux-gnu \
+                libssl-dev:arm64 zlib1g-dev:arm64 file curl ca-certificates; \
+            ;; \
+        armv7hl) \
+            sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list; \
+            printf '%s\n' \
+                'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy main universe' \
+                'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe' \
+                'deb [arch=armhf] http://ports.ubuntu.com/ubuntu-ports jammy-security main universe' \
+                > /etc/apt/sources.list.d/armhf.list; \
+            dpkg --add-architecture armhf; \
+            apt-get update; \
+            apt-get install --assume-yes --no-install-recommends \
+                make binutils gcc-12-arm-linux-gnueabihf libc6-dev-armhf-cross binutils-arm-linux-gnueabihf \
+                libatomic1-armhf-cross libssl-dev:armhf zlib1g-dev:armhf \
+                file curl ca-certificates; \
+            ;; \
+        *) \
+            echo "error: неподдерживаемая архитектура ARCH=$ARCH (ожидается x86_64, aarch64 или armv7hl)" >&2; \
+            exit 1; \
+            ;; \
+    esac; \
+    rm -rf /var/lib/apt/lists/*
+
+# Версия OpenSSH закреплена; tarball проверяется по sha256.
+ARG OPENSSH_VERSION=9.9p2
+ARG OPENSSH_SHA256=91aadb603e08cc285eddf965e1199d02585fa94d994d6cae5b41e1721e215673
+WORKDIR /build
+RUN set -euo pipefail; \
+    curl -fsSL "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${OPENSSH_VERSION}.tar.gz" \
+        -o "openssh-${OPENSSH_VERSION}.tar.gz"; \
+    echo "${OPENSSH_SHA256}  openssh-${OPENSSH_VERSION}.tar.gz" | sha256sum -c -; \
+    tar -xzf "openssh-${OPENSSH_VERSION}.tar.gz"; \
+    rm "openssh-${OPENSSH_VERSION}.tar.gz"
+
+RUN set -euo pipefail; \
+    case "$ARCH" in \
+        x86_64) \
+            CC=gcc-12; \
+            HOST=""; \
+            LIBDIR=/usr/lib/x86_64-linux-gnu; \
+            STRIP=strip; \
+            ELFCLASS=ELF64; \
+            ;; \
+        aarch64) \
+            CC=aarch64-linux-gnu-gcc-12; \
+            HOST=aarch64-linux-gnu; \
+            LIBDIR=/usr/lib/aarch64-linux-gnu; \
+            STRIP=aarch64-linux-gnu-strip; \
+            ELFCLASS=ELF64; \
+            ;; \
+        armv7hl) \
+            CC=arm-linux-gnueabihf-gcc-12; \
+            HOST=arm-linux-gnueabihf; \
+            LIBDIR=/usr/lib/arm-linux-gnueabihf; \
+            STRIP=arm-linux-gnueabihf-strip; \
+            ELFCLASS=ELF32; \
+            ;; \
+    esac; \
+    cd "/build/openssh-${OPENSSH_VERSION}"; \
+    export CC; \
+    HOST_ARG=(); \
+    if [ -n "$HOST" ]; then HOST_ARG=("--host=$HOST"); fi; \
+    ./configure \
+        "${HOST_ARG[@]}" \
+        --prefix=/usr \
+        --sysconfdir=/etc/ssh \
+        --with-privsep-path=/var/empty \
+        --without-pam \
+        --without-shadow \
+        --without-selinux \
+        --without-openssl-header-check \
+        CPPFLAGS="-I/usr/include" \
+        LDFLAGS="-L$LIBDIR"; \
+    # Кросс-сборка (aarch64/armv7hl): достаточно --host=<triple> и CC из
+    # Ubuntu 22.04; cache-переменные configure для OpenSSH не понадобились
+    # (AC_RUN_IFELSE-проверки в cross-режиме используют ветку «not checked»).
+    # OpenSSH линкует ssh как ... $(LIBS) $(CHANNELLIBS): в CHANNELLIBS у него
+    # -lcrypto -lz. Подменяем их на статические архивы .a из multiarch-пакетов
+    # libssl-dev/zlib1g-dev, оставляя libc/ld-linux динамическими.
+    make -j"$(nproc)" ssh \
+        CHANNELLIBS="-Wl,-Bstatic -lcrypto -lz -Wl,-Bdynamic -ldl -lpthread -lresolv"; \
+    "$STRIP" --strip-unneeded ssh; \
+    install -d /out; \
+    install -m 0755 ssh /out/ssh; \
+    rm -rf "/build/openssh-${OPENSSH_VERSION}"
+
+# Проверка результата: нужная архитектура, только системные NEEDED и GLIBC <= 2.35.
+RUN set -euo pipefail; \
+    case "$ARCH" in \
+        x86_64) EXPECT_MACHINE="*X86-64*"; EXPECT_CLASS=ELF64 ;; \
+        aarch64) EXPECT_MACHINE="AArch64*"; EXPECT_CLASS=ELF64 ;; \
+        armv7hl) EXPECT_MACHINE="ARM*"; EXPECT_CLASS=ELF32 ;; \
+    esac; \
+    file /out/ssh; \
+    header="$(readelf -h /out/ssh)"; \
+    class="$(printf '%s\n' "$header" | sed -n 's/^ *Class: *//p')"; \
+    machine="$(printf '%s\n' "$header" | sed -n 's/^ *Machine: *//p')"; \
+    [ "$class" = "$EXPECT_CLASS" ] || { echo "error: Class=$class, ожидается $EXPECT_CLASS" >&2; exit 1; }; \
+    case "$machine" in $EXPECT_MACHINE) ;; *) echo "error: Machine=$machine, ожидается $EXPECT_MACHINE" >&2; exit 1 ;; esac; \
+    readelf -d /out/ssh | grep NEEDED; \
+    needed="$(readelf -d /out/ssh | grep NEEDED || true)"; \
+    if printf '%s\n' "$needed" | grep -Eq 'libcrypto|libssl|libz\.so|libstdc\+\+'; then \
+        echo "error: ssh зависит от динамических libcrypto/libssl/libz/libstdc++" >&2; exit 1; \
+    fi; \
+    dynamic="$(readelf -d /out/ssh)"; \
+    if printf '%s\n' "$dynamic" | grep -Eq 'R(UN)?PATH'; then \
+        echo "error: у ssh есть RPATH/RUNPATH" >&2; exit 1; \
+    fi; \
+    glibc_max="$(readelf --version-info /out/ssh | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -V | tail -n1)"; \
+    echo "GLIBC max: ${glibc_max:-не требуется} (допустимо <= 2.35)"; \
+    if [ -n "$glibc_max" ] && [ "$(printf '%s\n%s\n' "$glibc_max" 2.35 | sort -V | tail -n1)" = "$glibc_max" ] && [ "$glibc_max" != 2.35 ]; then \
+        echo "error: GLIBC $glibc_max новее 2.35" >&2; exit 1; \
+    fi

@@ -35,6 +35,17 @@ fn resolve_program(program: &str) -> Option<opencode_plugin_runtime::process::Re
             base_env: Some(env.into_iter().collect()),
         });
     }
+    #[cfg(target_os = "linux")]
+    if let Some(resolved) = resolve_aurora_ssh(program) {
+        // login_env может быть недоступен в песочнице (например, /bin/sh скрыт
+        // --private-bin); сам подменённый bundled-путь от этого зависеть не должен.
+        let env = crate::servers::sidecar::login_env();
+        return Some(opencode_plugin_runtime::process::Resolved {
+            program: resolved,
+            prefix_args: Vec::new(),
+            base_env: env.map(|env| env.into_iter().collect()),
+        });
+    }
     #[cfg(windows)]
     if let Some(resolved) = resolve_wsl(program).or_else(|| resolve_ssh(program)) {
         return Some(opencode_plugin_runtime::process::Resolved {
@@ -49,6 +60,19 @@ fn resolve_program(program: &str) -> Option<opencode_plugin_runtime::process::Re
         prefix_args: Vec::new(),
         base_env: Some(env.into_iter().collect()),
     })
+}
+
+#[cfg(target_os = "linux")]
+fn resolve_aurora_ssh(program: &str) -> Option<String> {
+    // На Авроре firejail с --private-bin=<пакет> скрывает /usr/bin/ssh, поэтому
+    // SSH-плагин запускает встроенный в пакет клиент из <prefix>/libexec/ssh.
+    if program != "ssh" || !crate::dirs::running_on_aurora() {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    let prefix = exe.parent()?.parent()?;
+    let candidate = prefix.join("libexec").join("ssh");
+    candidate.is_file().then(|| candidate.to_string_lossy().into_owned())
 }
 
 #[cfg(windows)]

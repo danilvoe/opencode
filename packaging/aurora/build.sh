@@ -2,7 +2,7 @@
 # Сборка приложения OpenCode (Rune) для ОС Аврора и RPM:
 #   x86_64 — эмулятор AuroraOS-5.2.0.180: реальный opencode-desktop
 #            (packages/desktop) с форком Rune https://github.com/danilvoe/rune.git
-#            (ветка aurora, ревизия 2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe) через config-патч Cargo;
+#            (ветка aurora, ревизия f3b348d6b6f86adfacf059c28696c67e17c48f78) через config-патч Cargo;
 #   aarch64 — устройства Aurora 5.2 (TrustPhone T1): тот же реальный opencode-desktop
 #            через cross и образ opencode-aurora-aarch64 (Dockerfile.aarch64);
 #   armv7hl — устройства Aurora 5.1/5.2 (MVK-T2101 и др., 32-битный userspace):
@@ -24,6 +24,9 @@
 # (`rustup target add aarch64-unknown-linux-gnu --toolchain 1.99.1`,
 #  `rustup target add armv7-unknown-linux-gnueabihf --toolchain 1.99.1`);
 # тулчейн Rust 1.99.1 закреплён в packages/desktop/rust-toolchain.toml.
+# Docker нужен на всех архитектурах (включая x86_64) для сборки встроенного
+# ssh из Dockerfile.ssh (в %{_libexecdir}/%{name}/ssh, т.к. firejail скрывает
+# системный /usr/bin/ssh).
 # Сборка идёт в target-cross-aarch64 / target-cross-armv7hl (можно вынести
 # AURORA_DESKTOP_TARGET_DIR), отдельно от нативного target/.
 #
@@ -43,7 +46,7 @@
 #   AURORA_BUILD_JOBS  число параллельных задач cargo (по умолчанию 8)
 #   AURORA_RUNE_FORK_URL  URL форка Rune (по умолчанию https://github.com/danilvoe/rune.git)
 #   AURORA_RUNE_FORK_REV  закреплённая ревизия ветки aurora форка Rune
-#                   (по умолчанию 2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe)
+#                   (по умолчанию f3b348d6b6f86adfacf059c28696c67e17c48f78)
 #   AURORA_CLI_VERSION  версия встроенного opencode-cli (x86_64/aarch64)
 #                   (по умолчанию из opencode/packages/cli/package.json);
 #                   override допустим только равный версии продукта (Version RPM)
@@ -55,6 +58,9 @@
 #                   (по умолчанию opencode-aurora-aarch64 из Dockerfile.aarch64)
 #   AURORA_ARMV7HL_CROSS_IMAGE  Docker-образ cross для armv7hl
 #                   (по умолчанию opencode-aurora-armv7hl из Dockerfile.armv7hl)
+#   AURORA_SSH_REBUILD  пересобрать Docker-образ встроенного ssh
+#                   opencode-aurora-ssh-<arch> (Dockerfile.ssh) даже если он уже
+#                   есть и новее Dockerfile.ssh (по умолчанию 0)
 #
 # Содержимое ключей и сертификатов не печатается.
 
@@ -69,7 +75,7 @@ APP_DIR="$OPENCODE_ROOT/aurora"
 DESKTOP_DIR="$OPENCODE_ROOT/packages/desktop"
 RUNE_FORK_URL="${AURORA_RUNE_FORK_URL:-https://github.com/danilvoe/rune.git}"
 RUNE_FORK_BRANCH="aurora"
-RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-2ce10f6b44c61ec0dfd5b4bd6a24f79ff9074afe}"
+RUNE_FORK_REV="${AURORA_RUNE_FORK_REV:-f3b348d6b6f86adfacf059c28696c67e17c48f78}"
 AURORA_BUILD_DIR="$ROOT/.aurora-build"
 BUILD_JOBS="${AURORA_BUILD_JOBS:-8}"
 AARCH64_CROSS_IMAGE="${AURORA_AARCH64_CROSS_IMAGE:-opencode-aurora-aarch64}"
@@ -79,6 +85,43 @@ GHOSTTY_CACHE_DIR="${AURORA_GHOSTTY_CACHE_DIR:-$HOME/.cache/seer/ghostty-vt}"
 die() {
     printf 'error: %s\n' "$*" >&2
     exit 1
+}
+
+# Собирает (если нужно) Docker-образ opencode-aurora-ssh-<arch> из Dockerfile.ssh
+# и извлекает встроенный ssh в $ROOT/bin/$ARCH/ssh. Образ пересобирается, если
+# его нет, если Dockerfile.ssh новее образа или при AURORA_SSH_REBUILD=1.
+build_ssh() {
+    local ssh_image="opencode-aurora-ssh-$ARCH"
+    local ssh_dockerfile="$ROOT/Dockerfile.ssh"
+    local need_build=0 image_created image_epoch dockerfile_mtime
+    local ssh_cid ssh_tmp="$ROOT/bin/$ARCH/.ssh.tmp"
+    [ -f "$ssh_dockerfile" ] || die "не найден $ssh_dockerfile"
+    if [ "${AURORA_SSH_REBUILD:-0}" = "1" ] || ! docker image inspect "$ssh_image" >/dev/null 2>&1; then
+        need_build=1
+    else
+        image_created="$(docker image inspect --format '{{.Created}}' "$ssh_image" 2>/dev/null || true)"
+        dockerfile_mtime="$(stat -c %Y "$ssh_dockerfile" 2>/dev/null || echo 0)"
+        image_epoch="$(date -d "$image_created" +%s 2>/dev/null || echo 0)"
+        if [ "$image_epoch" -lt "$dockerfile_mtime" ]; then
+            need_build=1
+            echo "==> $ssh_image старше Dockerfile.ssh — пересборка"
+        fi
+    fi
+    if [ "$need_build" = "1" ]; then
+        echo "==> сборка Docker-образа $ssh_image (Dockerfile.ssh, ARCH=$ARCH)"
+        docker build --build-arg "ARCH=$ARCH" -f "$ssh_dockerfile" -t "$ssh_image" "$ROOT/rpm" \
+            || die "не удалось собрать $ssh_image из $ssh_dockerfile"
+    fi
+    ssh_cid="$(docker create "$ssh_image")" || die "не удалось создать контейнер из $ssh_image"
+    rm -f "$ssh_tmp"
+    if ! docker cp "$ssh_cid:/out/ssh" "$ssh_tmp"; then
+        docker rm -f "$ssh_cid" >/dev/null 2>&1 || true
+        rm -f "$ssh_tmp"
+        die "не удалось извлечь /out/ssh из $ssh_image"
+    fi
+    docker rm -f "$ssh_cid" >/dev/null 2>&1 || true
+    chmod 0755 "$ssh_tmp"
+    mv -f "$ssh_tmp" "$ROOT/bin/$ARCH/ssh"
 }
 
 ARCH="${1:-x86_64}"
@@ -161,15 +204,14 @@ command -v rustc >/dev/null || die "rustc не найден в PATH"
 if [ "$ARCH" = "armv7hl" ] || [ "$ARCH" = "aarch64" ]; then
     command -v cross >/dev/null || die "cross не найден в PATH (нужен cross 0.2.5+: cargo install cross --version 0.2.5 --locked)"
 fi
+command -v docker >/dev/null || die "docker не найден в PATH (нужен для сборки встроенного ssh из Dockerfile.ssh, а также cross и aarch64/armv7hl-strip)"
 if [ "$ARCH" = "aarch64" ]; then
-    command -v docker >/dev/null || die "docker не найден в PATH (нужен для cross и aarch64-linux-gnu-strip)"
     if ! docker image inspect "$AARCH64_CROSS_IMAGE" >/dev/null 2>&1; then
         echo "==> сборка Docker-образа $AARCH64_CROSS_IMAGE (Dockerfile.aarch64)"
         docker build -f "$ROOT/Dockerfile.aarch64" -t "$AARCH64_CROSS_IMAGE" "$ROOT/rpm" || die "не удалось собрать $AARCH64_CROSS_IMAGE из $ROOT/Dockerfile.aarch64"
     fi
 fi
 if [ "$ARCH" = "armv7hl" ]; then
-    command -v docker >/dev/null || die "docker не найден в PATH (нужен для cross и arm-linux-gnueabihf-strip)"
     if ! docker image inspect "$ARMV7HL_CROSS_IMAGE" >/dev/null 2>&1; then
         echo "==> сборка Docker-образа $ARMV7HL_CROSS_IMAGE (Dockerfile.armv7hl)"
         docker build -f "$ROOT/Dockerfile.armv7hl" -t "$ARMV7HL_CROSS_IMAGE" "$ROOT/rpm" || die "не удалось собрать $ARMV7HL_CROSS_IMAGE из $ROOT/Dockerfile.armv7hl"
@@ -406,6 +448,74 @@ if [ "$ARCH" = "x86_64" ] || [ "$ARCH" = "aarch64" ]; then
     fi
     cli_glibc_versions="$(readelf --version-info "$CLI_BIN" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -u || true)"
     check_max_version GLIBC "$cli_glibc_versions" 2.38
+fi
+
+# Встроенный ssh (для всех архитектур): firejail с --private-bin=<пакет>
+# скрывает системный /usr/bin/ssh, поэтому SSH-плагин запускает свой бинарь
+# из %{_libexecdir}/%{name}/ssh (на устройстве /opt/app/<пакет>/<ver>/libexec/ssh).
+build_ssh
+SSH_BIN="$ROOT/bin/$ARCH/ssh"
+[ -s "$SSH_BIN" ] || die "встроенный ssh пуст или отсутствует: $SSH_BIN"
+[ -x "$SSH_BIN" ] || die "встроенный ssh не исполняемый: $SSH_BIN"
+echo "==> ssh: $SSH_BIN ($(stat -c%s "$SSH_BIN") байт)"
+echo "==> проверка ELF встроенного ssh (архитектура, glibc/GLIBCXX/NEEDED, без libcrypto/libssl/libz)"
+file "$SSH_BIN"
+ssh_header="$(readelf -h "$SSH_BIN")"
+ssh_class="$(printf '%s\n' "$ssh_header" | sed -n 's/^ *Class: *//p')"
+ssh_machine="$(printf '%s\n' "$ssh_header" | sed -n 's/^ *Machine: *//p')"
+echo "    ssh Class: $ssh_class, Machine: $ssh_machine"
+case "$ARCH" in
+    x86_64)
+        [ "$ssh_class" = "ELF64" ] || die "ssh x86_64: ожидается ELF64, получено: $ssh_class"
+        case "$ssh_machine" in
+            *X86-64*) ;;
+            *) die "ssh x86_64: ожидается X86-64, получено: $ssh_machine" ;;
+        esac
+        ;;
+    aarch64)
+        [ "$ssh_class" = "ELF64" ] || die "ssh aarch64: ожидается ELF64, получено: $ssh_class"
+        case "$ssh_machine" in
+            AArch64*) ;;
+            *) die "ssh aarch64: ожидается AArch64, получено: $ssh_machine" ;;
+        esac
+        ;;
+    armv7hl)
+        [ "$ssh_class" = "ELF32" ] || die "ssh armv7hl: ожидается ELF32, получено: $ssh_class"
+        case "$ssh_machine" in
+            ARM*) ;;
+            *) die "ssh armv7hl: ожидается ARM, получено: $ssh_machine" ;;
+        esac
+        printf '%s\n' "$ssh_header" | grep -q 'Version5 EABI' || die "ssh armv7hl: ожидается ARM EABI5 (Version5 EABI)"
+        printf '%s\n' "$ssh_header" | grep -q 'hard-float ABI' || die "ssh armv7hl: ожидается ARM hard-float ABI"
+        ;;
+esac
+ssh_needed="$(readelf -d "$SSH_BIN" | grep NEEDED || true)"
+printf '%s\n' "$ssh_needed"
+if printf '%s\n' "$ssh_needed" | grep -Eq 'libcrypto|libssl|libz\.so|libstdc\+\+'; then
+    die "ssh не должен зависеть от динамических libcrypto/libssl/libz/libstdc++: $SSH_BIN"
+fi
+ssh_dynamic="$(readelf -d "$SSH_BIN")"
+if printf '%s\n' "$ssh_dynamic" | grep -Eq 'R(UN)?PATH'; then
+    die "у ssh не должно быть RPATH/RUNPATH: $SSH_BIN"
+fi
+ssh_phdr="$(readelf -l "$SSH_BIN")"
+case "$ARCH" in
+    aarch64) printf '%s\n' "$ssh_phdr" | grep -q 'interpreter: /lib/ld-linux-aarch64.so.1' || die "ssh aarch64: ожидается интерпретатор /lib/ld-linux-aarch64.so.1" ;;
+    armv7hl) printf '%s\n' "$ssh_phdr" | grep -q 'interpreter: /lib/ld-linux-armhf.so.3' || die "ssh armv7hl: ожидается интерпретатор /lib/ld-linux-armhf.so.3" ;;
+esac
+ssh_glibc_versions="$(readelf --version-info "$SSH_BIN" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBC_//' | sort -u || true)"
+ssh_glibcxx_versions="$(readelf --version-info "$SSH_BIN" | grep -oE 'GLIBCXX_[0-9]+(\.[0-9]+)+' | sed 's/^GLIBCXX_//' | sort -u || true)"
+check_max_version GLIBC "$ssh_glibc_versions" 2.38
+check_max_version GLIBCXX "$ssh_glibcxx_versions" 3.4.30
+if [ "$ARCH" = "x86_64" ]; then
+    ssh_ver_out="$("$SSH_BIN" -V 2>&1 | head -n1 | tr -d '\r' || true)"
+    case "$ssh_ver_out" in
+        OpenSSH_*) ;;
+        *) die "ssh -V: ожидается 'OpenSSH_...', получено: $ssh_ver_out" ;;
+    esac
+    echo "    ssh -V: $ssh_ver_out"
+else
+    echo "==> ssh: $ARCH — запуск на хосте невозможен; ELF/GLIBC/NEEDED проверены"
 fi
 
 # opencode-desktop стрипаем отдельно до rpmbuild (как upstream package-linux.sh

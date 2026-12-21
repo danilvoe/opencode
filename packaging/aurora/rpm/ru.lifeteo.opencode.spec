@@ -11,6 +11,10 @@
 # не содержит: валидатор запрещает прямое владение им, в %files указан только
 # сам файл.
 #
+# Для всех архитектур в %{_libexecdir}/%{name}/ssh входит встроенный клиент
+# OpenSSH (bin/<arch>/ssh): firejail с --private-bin=<пакет> скрывает
+# системный /usr/bin/ssh, поэтому SSH-плагин запускает этот bundled-бинарь.
+#
 # /manifest.json в пакет не кладётся: для 5.2.0.180 он не обязателен, а
 # валидатор 5.1 отвергает корневой манифест. Один RPM ставится на обе версии.
 #
@@ -22,7 +26,7 @@
 
 Name:           ru.lifeteo.opencode
 Version:        2.6.6
-Release:        1
+Release:        2
 Summary:        OpenCode (Rune) для ОС Аврора
 License:        MIT
 URL:            https://github.com/danilvoe/opencode
@@ -50,8 +54,9 @@ opencode-cli — работа с внешним сервером).
 rm -rf %{buildroot}
 install -d %{buildroot}%{_bindir}
 install -m 0755 %{aurora_root}/bin/%{_target_cpu}/%{name} %{buildroot}%{_bindir}/%{name}
-%ifarch x86_64 aarch64
 install -d %{buildroot}%{_libexecdir}/%{name}
+install -m 0755 %{aurora_root}/bin/%{_target_cpu}/ssh %{buildroot}%{_libexecdir}/%{name}/ssh
+%ifarch x86_64 aarch64
 install -m 0755 %{aurora_root}/bin/%{_target_cpu}/opencode-cli %{buildroot}%{_libexecdir}/%{name}/opencode-cli
 install -d %{buildroot}%{_datadir}/%{name}
 install -m 0644 %{aurora_root}/bin/%{_target_cpu}/opencode-cli.version %{buildroot}%{_datadir}/%{name}/opencode-cli.version
@@ -68,6 +73,7 @@ done
 %files
 %defattr(-,root,root,-)
 %{_bindir}/%{name}
+%{_libexecdir}/%{name}/ssh
 %ifarch x86_64 aarch64
 %{_libexecdir}/%{name}/opencode-cli
 %endif
