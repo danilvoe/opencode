@@ -18,12 +18,13 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
 
 Дополнительные уровни для частей работы:
 
-- **Compiled + Tested (host)** — патчи форка Rune F2/F3, F4, F5, F9 и правки
-  2026-12-20 (юнит-тесты Rune на хосте; форк
+- **Compiled + Tested (host)** — патчи форка Rune F2/F3, F4, F5, F9, правки
+  2026-12-20 и синхронизация F8 (2026-12-21, merge `upstream/dev`
+  `cec2f02444`, юнит-тесты Rune на хосте; форк
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
   ветка `aurora`, закреплённая ревизия
-  `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`, коммиты `8059394c`/`c9cb91c9`/
-  `77f537d6`/`b23ef826`/`6a3472cc`); **Compiled + RPM** — cross-сборка
+  `dd132fe741b78304c1f6a14ef9cd975c38f4609d`, коммиты `8059394c`/`c9cb91c9`/
+  `77f537d6`/`b23ef826`/`6a3472cc`/`dd132fe741`); **Compiled + RPM** — cross-сборка
   armv7hl (§5j).
 - **Host-run** — проверка сборки/ELF и подготовка RPM на хосте.
 
@@ -35,7 +36,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
 - профиль `release-quick`, дефолтные фичи, тулчейн `1.99.1` из
   `packages/desktop/rust-toolchain.toml`;
 - подключение форка Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git)
-  (ветка `aurora`, закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`) без правки
+  (ветка `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`) без правки
   `packages/desktop/Cargo.toml`/`Cargo.lock`: `build.sh` генерирует в
   игнорируемом `.aurora-build/` конфиг Cargo с
   `[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей
@@ -51,7 +52,7 @@ MVK-T2101 (5.1.6) не проверялся (был недоступен по с
   - `AURORA_BUILD_JOBS` — число параллельных задач (по умолчанию 8);
   - `AURORA_RUNE_FORK_URL` / `AURORA_RUNE_FORK_REV` — переопределение URL
     форка и закреплённой ревизии (по умолчанию форк `danilvoe/rune`, ветка
-    `aurora`, `6a3472cc…`);
+    `aurora`, `dd132fe741…`);
   - `RUSTFLAGS="-C link-arg=-Wl,--export-dynamic"` — экспорт `main` для
     `silica-qt5`/`rpm-validator`.
 
@@ -1519,6 +1520,53 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
 `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` после снятия sha256;
 ключи/сертификаты не печатались.
 
+## 5l. 2026-12-21: F8 — синхронизация форка Rune с upstream (Compiled + Tested host)
+
+- Форк `danilvoe/rune`, ветка `aurora`: добавлен remote `upstream`
+  (`https://github.com/anomalyco/rune.git`), `upstream/dev` `cec2f02444`
+  (+1043 коммита от базы `e0f37acc…`) влит merge-коммитом `dd132fe741`;
+  запушено в `origin/aurora` (`dd132fe741`, docs `f65280a202`).
+- Разрешено 7 конфликтов: `ime.rs` (upstream `rt.focused_ime_is_secure()` +
+  Aurora `secure_password`), `cpu_first.rs` (upstream-политика
+  `Only + Policy::Automatic` перекрывает прежнюю F2-правку; Aurora-хелперы
+  `resolve_with_aurora`/`resolve_effective`/`aurora_os_release` сохранены),
+  `cpu_first_tests.rs` и `win32/handover_tests.rs` (upstream-версии),
+  `rune/src/window/mod.rs` (upstream shim; Aurora-тесты смонтированы в
+  `tests/facade_shim/window_cpu_first.rs`), `unix/wayland/event_loop.rs` и
+  `state.rs` (Maliit перенесён на `WaylandEventLoopCore::poll_once(state)` и
+  `sync_dirty_window_state_into`; `impl WaylandWindow` — в `window/mod.rs`
+  как в upstream, с Option-адаптациями). Аврорский diff поверх
+  `upstream/dev` — 62 файла, +3777/−179.
+- Host-проверки форка: `cargo check` `rune-host`, `rune-window`
+  (`wayland,wayland-dlopen` и `wayland-core`), `rune-wayland`, `rune-shell`
+  (вкл. `--no-default-features`), `rune-dbus`, `rune --lib`; тесты:
+  `rune-wayland` 16 passed, `rune-window --lib` 144 passed, `rune-dbus`
+  36 passed, `rune-shell` 49 passed (+ `aurora_intent` 5), `rune --test
+  host_app_input host_events::ime` 28 passed, `rune --test window_core
+  cpu_first` 39 passed, `aurora_tests` 4 passed, `missing_cpu_boot` 3 passed,
+  `dispatch_env` 7 passed/1 ignored, `platform_desktop text_scale` 18 passed;
+  `scripts/file-size.sh` errors 0. Полный `window_core` на upstream имеет
+  1 пре-существующий провал
+  (`apply_unix_app_id_sets_winit_name_with_window_precedence_and_process_fallback`:
+  ожидает Debug-формат `general:` вместо `general_name:`; файл побайтно
+  совпадает с `upstream/dev` и не входит в аврорский diff).
+- Пин `dd132fe741…` обновлён в `aurora/Cargo.toml`, `aurora/Cargo.lock`,
+  `packaging/aurora/build.sh`, `aurora/Cross.toml`, README и активных доках.
+  `cargo check` в `opencode/aurora` с новым пином — OK (37 с). Проверка
+  `opencode-desktop` с тем же config-патчем Cargo (`[patch]` на 19
+  git-зависимостей Rune + `lockfile-path`), что и `build.sh x86_64`,
+  выявила новое поле `FastPathsReport::spatial` в апстриме Rune: в
+  `packages/desktop/apps/desktop/src/shell/perf/scenes.rs` литералы
+  переведены на `..FastPathsReport::default()` (совместимо и со старым
+  апстрим-пином `e0f37acc`); повторный `cargo check -p opencode-desktop` —
+  OK.
+- Независимое ревью merge: blocker (не добавленный в индекс
+  `tests/facade_shim/window_cpu_first.rs` — исправлен) и minor (перенос
+  `impl WaylandWindow` в `window/mod.rs` — исправлен); содержательных потерь
+  аврорского поведения не найдено.
+- RPM/эмулятор/устройство не пересобирались и не проверялись (уровень
+  Compiled + Tested host).
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -1591,12 +1639,13 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   (docs-коммит `868ca7c5`); правки 2026-12-20 (OpenURI-интенты `8059394c`,
   CPU-only Slug-фоллбэк `c9cb91c9`, фикс `wl_shell configure` `77f537d6`,
   secure-IME F9 `b23ef826`, armv7hl `rune-media-surface` `6a3472cc`, docs)
-  запушены; пин `AURORA_RUNE_FORK_REV`/`rev` обновлён в
-  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh` на
-  `6a3472cc…`.
+  запушены; пин `AURORA_RUNE_FORK_REV`/`rev` на 2026-12-20 был поднят на
+  `6a3472cc…` (позже F8 — `dd132fe741…`, §5l) в
+  `opencode/aurora/Cargo.toml`/`Cargo.lock` и `packaging/aurora/build.sh`.
 - Форк Rune опубликован: [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git),
-  ветка `aurora`, закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`
-  (F1–F5, F9 и правки 2026-12-20 + armv7hl; запушена в `origin`).
+  ветка `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
+  (F1–F5, F7, F9, правки 2026-12-20 + armv7hl + F8: `upstream/dev`
+  `cec2f02444` влит merge-коммитом `dd132fe741`; запушена в `origin`).
 
 ## 7. Замечания ревью 2026-12-19 (зафиксированы)
 

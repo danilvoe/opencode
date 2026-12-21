@@ -4,7 +4,9 @@
 появления отличий; статусы: `нет`, `появилось — перейти`, `заменено`,
 `оставляем: причина`.
 
-Обновлено: 2026-12-20 (реальный `opencode-desktop` на эмуляторе
+Обновлено: 2026-12-21 (F8 — синхронизация форка Rune с `upstream/dev`
+`cec2f02444`, merge-коммит `dd132fe741`, пин обновлён на `dd132fe741…`;
+ранее 2026-12-20 — реальный `opencode-desktop` на эмуляторе
 AuroraOS-5.2.0.180: патч форка Rune F2/F3 и F4 — окно 720×1600, UI 2×,
 `qt_surface_extension`; доступ к пользовательским каталогам `UserDirs`,
 XDG-пути песочницы в whitelisted-каталогах и встроенный `opencode-cli`
@@ -57,7 +59,7 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 
 | Путь | Назначение | Статус |
 |---|---|---|
-| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`). | появилось — спайк MVP (обновлено 2026-12-20) |
+| `aurora/` | Отдельный Cargo-крейт `opencode-aurora-mvp` (`[workspace]`, вне workspace `packages/desktop`): минимальное Rune-приложение с CPU-рендером (`CpuFirst::Only`); исторический MVP-спайк/smoke-крейт (ветка `armv7hl` `build.sh` с 2026-12-20 собирает реальный `opencode-desktop`); зависит от форка `danilvoe/rune` (ветка `aurora`, rev `dd132fe741b78304c1f6a14ef9cd975c38f4609d`). | появилось — спайк MVP (обновлено 2026-12-21) |
 | `aurora/Cross.toml`, `aurora/Dockerfile.armv7hl` | Кросс-сборка armv7hl через `cross`: образ Ubuntu 22.04 + GCC 12 armhf (glibc 2.35); с 2026-12-19 добавлен `git` для git-зависимости форка Rune, mount `AURORA_REPO_ROOT` убран. С 2026-12-20 веткой `armv7hl` не используется (реальный desktop собирается через `packaging/aurora/Cross.toml` + `packaging/aurora/Dockerfile.armv7hl`). | появилось — спайк MVP (обновлено 2026-12-20) |
 | `packaging/aurora/` | `build.sh`: для **x86_64** собирает реальный `opencode-desktop` из `packages/desktop` (`release-quick`, дефолтные фичи, тулчейн 1.99.1) через config-патч Cargo в `.aurora-build/` (`[patch."https://github.com/anomalyco/rune"]` на 19 прямых git-зависимостей Rune + `resolver.lockfile-path` на копию upstream `Cargo.lock`), с `AURORA_DESKTOP_TARGET_DIR`, `AURORA_BUILD_JOBS` и `RUSTFLAGS=-C link-arg=-Wl,--export-dynamic`; для **aarch64** и **armv7hl** — тот же реальный `opencode-desktop` через `cross` (`Cross.toml`, `Dockerfile.aarch64`/`Dockerfile.armv7hl`, образы `opencode-aurora-aarch64`/`opencode-aurora-armv7hl`; linker `aarch64-linux-gnu-gcc-12`/`arm-linux-gnueabihf-gcc-12`, `AURORA_BUILD_DIR`/`GHOSTTY_VT_CACHE_DIR` в volumes; `rustup target add aarch64-unknown-linux-gnu|armv7-unknown-linux-gnueabihf`, для armv7hl — `arm-linux-gnueabihf-strip`); подтягивает/кэширует `opencode-cli` 2.6.3 по архитектуре только для x86_64/aarch64 (`fetch-cli.mjs --target linux-x64|linux-arm64`, `AURORA_CLI_DIR`/`AURORA_CLI_VERSION`, кэш `opencode-cli-<arch>`), strip-ает только main (Bun payload не трогается; aarch64/armv7hl — кросс-strip в образе); на **armv7hl** `opencode-cli` не входит (Bun CLI для armv7hl не собирается — только внешний сервер). spec `ru.lifeteo.opencode` 0.1.0-1, `.desktop` (`Permissions=Internet;UserDirs`), иконки 86/108/128/172 — сборка RPM, подпись и валидация PSDK; в RPM для x86_64/aarch64 входит `opencode-cli` в `/usr/libexec/ru.lifeteo.opencode/` и `opencode-cli.version` в `/usr/share/ru.lifeteo.opencode/`. | появилось — спайк MVP (2026-12-18); расширено 2026-12-19 (x86_64 = `opencode-desktop` + локальный сервер, Emulator); 2026-12-20 — aarch64 `opencode-desktop` + CLI (Device: TrustPhone T1), armv7hl `opencode-desktop` (RPM без CLI, см. `docs/aurora-desktop.md` §5j) |
 | `docs/aurora-mvp.md` | Технический отчёт по MVP и ограничениям. | появилось — спайк MVP |
@@ -80,13 +82,14 @@ opencode-desktop --locked` с апстрим-пином проходит). Ос�
 | `crates/session-view/src/composer/view.rs` | `editor_frame`: `.grow(1.0)` только при `held` вместо `.grow(if held {1.0} else {0.0})`. В Rune `grow(0.0)` задаёт `flex: 0 1 0` (basis 0), из-за чего `editor-scroll` сжимался в 0 pt и текст/placeholder композера не отрисовывались (общий код/лейаут Rune, не Аврора-специфично; воспроизведено на host Linux и эмуляторе); с фиксом auto-height композер растёт по контенту до `max_h(180)`. | появилось — 2026-12-19 (Host-run: `--snap`/`--tree` 360×800; Emulator x86_64: draft-композер, ввод/перенос/рост) |
 | `crates/harness-log/src/lib.rs` | На Linux+Авроре (`ID=auroraos` в `/etc/os-release`, локальный `OnceLock`-детект) `reveal` после `verify_local_path`/`record` вызывает `rune::reveal_path` вместо `browser_policy::reveal_in_file_manager`; ошибка маппится в `LocalPathError::RevealFailed`. `rune::reveal_path` есть в закреплённом апстриме `e0f37acc`, обычные Linux/macOS/Windows/wasm не меняются. Нужно, чтобы auto-reveal и кнопка тоста `Export logs` на Авроре шли через `OpenURI`, а не `xdg-open` (EACCES в Sailjail). Reveal асинхронный/best-effort: ошибка интента идёт в лог. | появилось — 2026-12-20 (Compiled + Host-проверка; Emulator x86_64: вызов `InvokeIntent` в журнале) |
 | `crates/terminal/build.rs` | `zig_target()`: добавлен `armv7-unknown-linux-gnueabihf` → `arm-linux-gnueabihf.2.31`, чтобы `libghostty-vt.a` собирался для реального `opencode-desktop` на armv7hl (F6); остальные цели не меняются. | появилось — 2026-12-20 (Compiled: cross armv7hl) |
+| `apps/desktop/src/shell/perf/scenes.rs` | `FastPathsSeed::report`: seeded-литералы `FastPathsReport` в `Gpu`/`CpuOnly` используют `..FastPathsReport::default()` вместо явных `None`-полей — совместимо с новым полем `spatial` в Rune `cec2f02444` (F8) и со старым апстрим-пином `e0f37acc`; значения сцен не меняются. | появилось — 2026-12-21 (F8, Compiled: `cargo check -p opencode-desktop` с config-патчем форка) |
 
 `aurora/Cargo.toml` и config-патч в `packaging/aurora/build.sh` используют
 форк Rune [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (ветка `aurora`,
-закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`, F1–F7,
-F9 и правки 2026-12-20; туда же входят фикс `wl_shell configure` и сборка
-`rune-media-surface` под armv7hl); пины/манифесты `packages/desktop` не
-меняются (F1 выполнен).
+закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d`, F1–F7,
+F9, правки 2026-12-20 и F8 — синхронизация с `upstream/dev` `cec2f02444`;
+туда же входят фикс `wl_shell configure` и сборка `rune-media-surface` под
+armv7hl); пины/манифесты `packages/desktop` не меняются (F1 выполнен).
 
 ## 2. Форк Rune (`https://github.com/danilvoe/rune.git`, ветка `aurora`)
 
@@ -98,14 +101,22 @@ F9 и правки 2026-12-20; туда же входят фикс `wl_shell con
   продуктовые решения — в аврорском слое `opencode`. Пин форка меняется
   синхронно в `opencode/aurora/Cargo.toml`, `opencode/aurora/Cargo.lock` и
   `packaging/aurora/build.sh`. Ритуал — `../rune-aurora/AURORA_PLAN.md` §2,
-  правило — корневой `AGENTS.md` §2.10; открытая задача синхронизации — F8
-  (выполняется отдельным этапом после закрытия F6/F7, без смешивания с
-  функциональными правками).
+  правило — корневой `AGENTS.md` §2.10. **F8 закрыт 2026-12-21:** в `aurora`
+  влит `upstream/dev` `cec2f02444` (+1043 коммита от `e0f37acc…`) merge-коммитом
+  `dd132fe741`; 7 конфликтов разрешены в пользу апстрима с сохранением
+  Aurora-поведения (новая политика `Only + Policy::Automatic` перекрывает
+  прежнюю F2-правку, `focused_ime_is_secure` + Aurora `secure_password`,
+  Maliit на `sync_dirty_window_state_into`/`poll_once(state)`, `impl
+  WaylandWindow` в `window/mod.rs` как в upstream; Aurora-тесты смонтированы
+  в `tests/facade_shim/window_cpu_first.rs`); проверки host зелёные (см.
+  `../rune-aurora/AURORA_PLAN.md`, F8). Аврорский diff поверх `upstream/dev` —
+  62 файла, +3777/−179.
 - Расположение: `rune-aurora/` рядом с `opencode/` — локальный клон форка
   [https://github.com/danilvoe/rune.git](https://github.com/danilvoe/rune.git) (вне git-репозитория
   `opencode`), чтобы не коммитить кодовую базу Rune в форк opencode.
-- База: `anomalyco/rune` ревизия `e0f37acc7267c784780ba8839719d49ec5fa2c67`
+- Исходная база форка: `anomalyco/rune` ревизия `e0f37acc7267c784780ba8839719d49ec5fa2c67`
   (совпадает с пином `anomalyco/rune` в `packages/desktop/Cargo.toml`).
+  База синхронизации F8 (2026-12-21): `upstream/dev` `cec2f02444`.
 - Рабочая ветка: **`aurora`** (запушена в форк 2026-12-19, `origin` =
   `https://github.com/danilvoe/rune.git`). Коммиты: `98b49f21` (wl_shell), `61754083` (F2/F3),
   `79bcdb16` (F4: окно/масштаб/qt_surface_extension на Авроре),
@@ -115,12 +126,13 @@ F9 и правки 2026-12-20; туда же входят фикс `wl_shell con
   `b23ef826` (F9: Aurora secure-IME и cursor-фильтр Maliit),
   `6a3472cc` (armv7hl: `rune-media-surface` `fd_len`/`dev_ino` для 32-бит),
   `62276728`/`032693b8`/`ce0e208a`/`030456cc`/`868ca7c5`/`060c7caf`
-  (документация);
-  закреплённая ревизия — `6a3472cc0120e0d77a44a18d697bc9731bbfcbba`
-  (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl;
-  запушена в `origin`).
+  (документация),
+  `dd132fe741` (F8: merge `upstream/dev` `cec2f02444`), `f65280a202` (план F8);
+  закреплённая ревизия — `dd132fe741b78304c1f6a14ef9cd975c38f4609d`
+  (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl +
+  F8; запушена в `origin`).
   Пин в `opencode/aurora/Cargo.toml`/`aurora/Cargo.lock`/
-  `packaging/aurora/build.sh` обновлён на `6a3472cc…`. Предыдущие aarch64
+  `packaging/aurora/build.sh` обновлён на `dd132fe741…`. Предыдущие aarch64
   сборки RPM проверялись с локальных клонов (`81e69c6f…`, затем коммит
   `77f537d6…`; временные клоны после сборки удалены).
 - Контекст, правила и backlog задач форка (для передачи между сессиями):
@@ -459,7 +471,7 @@ F9 и правки 2026-12-20; туда же входят фикс `wl_shell con
   файл», открывается URI каталога (`~/Downloads`); `rune::reveal_path`
   асинхронный/best-effort — ошибка в логе, не в UI;
 - форк опубликован: `https://github.com/danilvoe/rune.git`, ветка
-  `aurora`, закреплённая ревизия `6a3472cc0120e0d77a44a18d697bc9731bbfcbba` (F1–F5, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl); Windows-only
+  `aurora`, закреплённая ревизия `dd132fe741b78304c1f6a14ef9cd975c38f4609d` (F1–F7, F9 + правки 2026-12-20 + фикс `wl_shell configure` + armv7hl + F8/upstream `cec2f02444`); Windows-only
   `handover_tests.rs` не компилировался/не запускался — нецелевая платформа,
   вне объёма порта (`AGENTS.md` §1);
 - на 2026-12-19 MCP `aurora-docs` был недоступен, затем восстановлен: для

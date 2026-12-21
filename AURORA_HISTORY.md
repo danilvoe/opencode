@@ -2205,3 +2205,109 @@ cross-сборка, подпись, валидатор) и **Device** (TrustPhon
   отсутствует. Временный target, бэкап данных T1, скриншоты и артефакты
   `packaging/aurora/{bin,.rpmbuild,.rpmtmp,.aurora-build}` удалены;
   ключи/сертификаты не печатались.
+
+## 2026-12-21 — F8: синхронизация форка Rune с upstream (Compiled + Tested host)
+
+Уровень: **Compiled + Tested host**. RPM, эмулятор и устройство не
+пересобирались и не проверялись (по плану F8 тяжёлая сборка — только по
+явной задаче оператора).
+
+### Синхронизация
+
+- В `rune-aurora/` добавлен remote `upstream` =
+  `https://github.com/anomalyco/rune.git`; `git fetch upstream`:
+  `upstream/dev` на 2026-12-21 — `cec2f02444` (+1043 коммита от базы
+  `e0f37acc…`; на 2026-12-20 было +673). Merge `upstream/dev` в `aurora`:
+  конфликты в 7 файлах, merge-коммит `dd132fe741b78304c1f6a14ef9cd975c38f4609d`,
+  docs-коммит `f65280a202` (план форка, вычищен внутренний IP);
+  запушено в `origin/aurora`.
+- Разрешённые конфликты (апстрим — основа, Aurora-поведение сохранено):
+  - `rune-host` `ime.rs`: апстрим заменил `has_secure_focus()` на
+    `focused_ime_is_secure()`; сохранены Aurora `secure_password`,
+    `aurora_secure_ime_enabled` и `ime_core_with_aurora` (F9);
+  - `rune-host` `cpu_first.rs`: принята новая политика апстрима
+    (`Only + Policy::Automatic` никогда не эскалирует: degradable
+    non-`NativeSurface` → `PaintDegraded`, hard/`NativeSurface` →
+    `GpuUnavailable`/`Unavailable`/`KeepPreviousFrame`). Она перекрывает
+    прежнюю F2-правку: на Авроре дефолт `Auto -> Only` при
+    `Policy::Automatic`, т.е. поведение сохраняется; Aurora-хелперы
+    `aurora_os_release`, `resolve_with_aurora`, `resolve_effective`,
+    `effective()` и `format_missing_cpu_boot_warning_with_aurora` сохранены;
+  - `rune/src/window/cpu_first_tests.rs`, `win32/handover_tests.rs`: взяты
+    upstream-версии; Aurora-тесты остались в `cpu_first_aurora_tests.rs`;
+  - `rune/src/window/mod.rs`: upstream удалил тестовые модули из файла
+    (shim ~18 строк); Aurora-тесты смонтированы в
+    `crates/rune/tests/facade_shim/window_cpu_first.rs`
+    (`mod aurora_tests`); `cpu_first_tests.rs`/`dispatch_env_tests.rs`/
+    `text_scale_tests.rs`/IME-тесты подключены upstream-фасадами;
+  - `rune-window` `unix/wayland/event_loop.rs`, `state.rs`: апстрим вынес
+    цикл в `WaylandEventLoopCore` (`poll_once(state)` без `self.state`) и
+    переименовал `sync_dirty_window_state` в
+    `sync_dirty_window_state_into(qh, dirty_wins)` со scratch-вектором.
+    Maliit-интеграция F5/F9 перенесена на эти сигнатуры (`state.borrow()`
+    в `poll_once`, `maliit_dirty`/`maliit_resets` и итоговый `Sync`-блок в
+    `sync_dirty_window_state_into`), `WindowId` возвращён в импорт; по
+    замечанию ревью `impl WaylandWindow` (activation token, xdg ptrs,
+    wm_state, pointer_position и др.) перенесён из `state.rs` в
+    `window/mod.rs` как в upstream, с прежними Option-адаптациями
+    `xdg_toplevel`/`xdg_surface`.
+- Аврорский diff поверх `upstream/dev`: 62 файла, +3777/−179 (почти все —
+  отдельные модули `aurora*.rs`, `maliit/`, `aurora_intent.rs`).
+
+### Проверки форка (host)
+
+- `cargo check -p rune-host` — OK; `cargo check -p rune-window --lib
+  --features wayland,wayland-dlopen` и `--features wayland-core` — OK;
+  `cargo check -p rune-wayland`, `-p rune-shell` (вкл.
+  `--no-default-features`), `-p rune-dbus`, `-p rune --lib` — OK.
+- `cargo test -p rune-wayland` — 16 passed; `cargo test -p rune-window --lib
+  --features wayland,wayland-dlopen` — 144 passed; `cargo test -p rune-dbus` —
+  36 passed; `cargo test -p rune-shell` — 49 passed (+ фильтр `aurora`:
+  `aurora_intent` 5 passed); `cargo test -p rune --test host_app_input
+  host_events::ime` — 28 passed; `cargo test -p rune --test window_core
+  cpu_first` — 39 passed, `aurora_tests` — 4 passed, `missing_cpu_boot` —
+  3 passed, `dispatch_env` — 7 passed/1 ignored;
+  `cargo test -p rune --test platform_desktop text_scale` — 18 passed.
+- Полный `cargo test -p rune --test window_core` — 645 passed, 1 failed:
+  `window::spec::options::tests::apply_unix_app_id_sets_winit_name_with_window_precedence_and_process_fallback`
+  ожидает старый Debug-формат `general:` вместо `general_name:`;
+  `crates/rune/src/window/spec/options_tests.rs` побайтно совпадает с
+  `upstream/dev` и не входит в аврорский diff — пре-существующий
+  upstream-провал хоста, к merge отношения не имеет.
+- `bash scripts/file-size.sh` — errors 0 (folder-shape errors 0); `git diff
+  --check` — чисто; `git grep` по аврорским докам форка — внутренний IP
+  удалён, личных путей/секретов нет.
+
+### Opencode с новым пином (Compiled host)
+
+- Пин `dd132fe741b78304c1f6a14ef9cd975c38f4609d` синхронно обновлён в
+  `opencode/aurora/Cargo.toml`, `aurora/Cargo.lock`,
+  `packaging/aurora/build.sh`; активные упоминания — в `aurora/Cross.toml`,
+  `aurora/README.md`, `packaging/aurora/README.md`, `docs/aurora-mvp.md`,
+  `docs/aurora-desktop.md`, `AURORA_FORK.md`, `AURORA_PLAN.md`.
+- `cargo check --target x86_64-unknown-linux-gnu` в `opencode/aurora` (temp
+  target) — OK, 37 с; зависимости `rune*` разрешились с rev
+  `dd132fe741…`.
+- `cargo check -p opencode-desktop` с тем же config-патчем Cargo
+  (`[patch."https://github.com/anomalyco/rune"]` на 19 git-зависимостей +
+  `lockfile-path` на копию `packages/desktop/Cargo.lock`), что делает
+  `build.sh x86_64`: первая попытка выявила новое апстрим-поле
+  `FastPathsReport::spatial` в `apps/desktop/src/shell/perf/scenes.rs`
+  (E0063 в seeded-литералах `Gpu`/`CpuOnly`). Литералы переведены на
+  `..FastPathsReport::default()` (совместимо и со старым апстрим-пином
+  `e0f37acc`, значения сцен не меняются); повторный `cargo check` — OK.
+  Изменение внесено в `AURORA_FORK.md` (реестр отличий).
+
+### Ревью и очистка
+
+- Независимое ревью разрешения merge (отдельный субагент): blocker —
+  `tests/facade_shim/window_cpu_first.rs` не был добавлен в индекс
+  (исправлено `git add`, проверено `git show :...`); minor — перенос
+  `impl WaylandWindow` в `window/mod.rs` (исправлено); содержательных потерь
+  аврорских функций не найдено.
+- Очищено: `rune-aurora/target`, `/tmp/…/target-mvp-f8`,
+  `/tmp/…/target-desktop-f8-check`, `/tmp/…/f8-check`; общий кэш
+  cargo/git оставлен.
+  Ключи/сертификаты не использовались и не печатались.
+- Открытые хвосты F6 (MVK-T2101 Device, SSH-плагин, `OpenURI` каталога,
+  создание сессии с провайдером, UI-мелочи) F8 не затрагивает.
