@@ -3584,3 +3584,21 @@ CLI для 32-битного ARM. Ранее приложение оставля
   установленными/запущенными; RPM Release 8 (x86_64/aarch64/armv7hl)
   сохранены в `.rpmbuild/RPMS/<arch>/`, Release 9 — там же; резервные
   копии — в `/tmp/.private/lifeteo/opencode/rpm-keep-release{8,9}`.
+
+### ARM RPM Release 9 для публикации
+
+- Закоммичены все изменения порта (включая предыдущую правку payload zstd:
+  `Аврора: подсказка о локальном сервере armv7hl и payload zstd (Release 9)`,
+  `c808a95bec`), рабочее дерево на момент сборки чистое.
+- Пересобраны оба ARM RPM Release 9 из коммита `c808a95bec` (zstd-19 payload)
+  и подписаны оператором developer-сертификатом `lifteo.ru` (Key ID
+  `680aef80…`):
+  - `packaging/aurora/.rpmbuild/RPMS/aarch64/ru.lifeteo.opencode-2.6.6-9.aarch64.rpm` —
+    146 МБ, sha256 `bb5f2065b55ed76fbb3e30a3a59d023930c908cc1b251dbee2f3548f59c9e3c6`;
+    `rpm-validator -p regular` — OK (warning пустого rpath), код `0`;
+  - `packaging/aurora/.rpmbuild/RPMS/armv7hl/ru.lifeteo.opencode-2.6.6-9.armv7hl.rpm` —
+    67 МБ, sha256 `eed2dd564e6929acd6a61feb85a82778ebe089801c440c762406f02acac822c3`;
+    `rpm-validator -p regular` — OK (warning пустого rpath), код `0`.
+- Бинарники в RPM: aarch64 `06c81229…`, armv7hl `c281b7ad…` (совпадает с
+  установленным на MVK-T2101); оба содержат строки баннера RU/EN. Ничего не
+  удалялось; старые RPM Release 8 и установленные приложения сохранены.
