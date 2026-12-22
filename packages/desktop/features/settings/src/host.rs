@@ -397,6 +397,10 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn local_server_forced_disabled(&self) -> bool {
         false
     }
+    /// Whether the local server cannot run in this build (на Авроре armv7hl нет `opencode-cli`).
+    fn local_server_unavailable(&self) -> bool {
+        false
+    }
     /// Disables or re-enables the local "This computer" server at runtime.
     fn set_disable_local_server(&mut self, _disabled: bool, _tx: &mut Tx) {}
     fn server_add_menu_items(&self) -> Vec<(String, String)> {

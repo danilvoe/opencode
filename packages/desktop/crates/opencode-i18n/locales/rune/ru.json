@@ -181,6 +181,8 @@
   "rune.session.slowCopy": "Этот сервер отвечает медленно · показано то, что было сохранено",
   "rune.session.untitled": "Сессия без названия",
   "rune.settings.about.auroraFork": "Неофициальный форк для ОС Аврора — неофициальная сборка от https://opencode.ai/",
+  "rune.settings.servers.localUnavailable.description": "В этой 32-битной сборке ARM нет бинарника opencode-cli: Bun не поддерживает 32-битный ARM, поэтому локальный сервер не запускается. Подключитесь к внешнему серверу.",
+  "rune.settings.servers.localUnavailable.title": "Локальный сервер недоступен на armv7hl",
   "rune.settings.experimental.row.smoothTimeline.description": "Плавно перемещать ожидающие и поставленные в очередь сообщения на место по мере поступления.",
   "rune.settings.experimental.row.smoothTimeline.title": "Плавная лента",
   "rune.settings.general.row.terminalMarks.description": "Запускает {{shell}} со скриптом, который отмечает каждую команду, её результат и папку, чтобы переходить между ними. Ваш профиль не меняется.",

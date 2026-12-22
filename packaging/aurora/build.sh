@@ -586,11 +586,16 @@ mkdir -p "$ROOT/.rpmtmp"
 # Для всех архитектур __strip заменён на /bin/true: opencode-cli (Bun single-file)
 # нельзя стрипать (payload в конце ELF), а opencode-desktop уже stripped выше
 # (для aarch64/armv7hl — кросс-strip из соответствующего образа).
+# Payload RPM сжимается zstd-19 вместо штатного gzip -9: RPM 4.16.1.3 из PSDK
+# и на устройстве (5.1.6 armv7hl: ldd /usr/bin/rpm2cpio → librpmio/libzstd,
+# /usr/bin/zstd отсутствует) читает его, валидатор проходит, размер RPM
+# меньше примерно на 25%.
 RPM_MACROS=(--define "__spec_install_custom_pre %{nil}"
             --define "__spec_check_custom_pre %{nil}"
             --define "vendor %{nil}"
             --define "__os_install_post %{_rpmconfigdir}/brp-compress %{?_prefix}; %{_rpmconfigdir}/brp-strip %{__strip}; %{_rpmconfigdir}/brp-strip-static-archive %{__strip}; %{_rpmconfigdir}/brp-strip-comment-note %{__strip} %{__objdump}"
-            --define "__strip /bin/true")
+            --define "__strip /bin/true"
+            --define "_binary_payload w19T0.zstdio")
 
 LD_LIBRARY_PATH="$libpath" RPM_CONFIGDIR="$rpm_configdir" \
     "$psdk_rpmbuild" -bb \

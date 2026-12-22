@@ -3461,3 +3461,126 @@ MCP `aurora-docs` был доступен (`get_doc_versions` включает 5
 поиск использовался только для проверки доступности — новые решения по
 документации в этой проверке не принимались, поведение наблюдалось на
 устройстве). Полный отчёт — в `docs/aurora-desktop.md` §5u.
+
+## 2026-12-22 — payload RPM переведён на zstd, Release 9
+
+**Уровень проверки: host (PSDK `rpmbuild`/`rpm-validator`, пересборка
+payload существующих бинарников Release 8); дополнительно на реальном
+устройстве MVK-T2101 (Aurora 5.1.6.110, armv7hl) проверено чтение и
+распаковка zstd-payload через `rpm2cpio` (это не установка пакета и не
+уровень Device). Полная сборка бинарника, подпись и установка Release 9 не
+выполнялись.**
+
+### Причина
+
+- RPM `ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm` занимал 93 532 277 байт
+  (89,2 МиБ) при payload gzip -9; несжатое содержимое — 208 974 860 байт,
+  из которых 206 298 684 байта (98,7%) приходится на stripped-бинарник
+  `ru.lifeteo.opencode` (`.text` 144,8 МБ, `.rodata` 39,6 МБ).
+- Штатный `rpmbuild` PSDK использует gzip -9; для того же бинарника zstd-19
+  даёт 69,7 МБ, xz -6 — 61,0 МБ. Выбран zstd: меньше размер без изменения
+  кода/фич, rpm 4.16.1.3 читает zstd-payload через `librpmio`/`libzstd`
+  (внешний CLI `zstd` на устройстве не нужен), а валидация на хосте не
+  требует обходов.
+
+### Изменения
+
+- `packaging/aurora/build.sh`: в `RPM_MACROS` добавлен
+  `--define "_binary_payload w19T0.zstdio"` (zstd-19 вместо штатного gzip).
+- `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release` поднят `8` → `9`
+  (следующая сборка порта; старый Release 8 остаётся историческим).
+- Обновлены `packaging/aurora/README.md`, `AURORA_PLAN.md`,
+  `AURORA_FORK.md`, `docs/aurora-desktop.md` §5v.
+
+### Проверка payload (на бинарниках Release 8)
+
+- PSDK `rpmbuild 4.16.1.3` с `_binary_payload w19T0.zstdio` собрал RPM без
+  иных изменений: `PAYLOADCOMPRESSOR=zstd`, `PAYLOADFLAGS=19T0`, размер
+  подписанного `test regular` RPM — 69 684 359 байт (−25,5% от 93 532 277),
+  `SIZE` — те же 208 974 860 байт; содержимое совпало побайтно (sha256
+  бинарника `3cf00e2e…`, `ssh` `2b8e164f…`).
+- `rpm-validator -p regular` (PSDK, подпись `test regular`): код `0`, то же
+  единственное предупреждение `[rpath] The rpath in binary is empty`.
+- Установка в чистый `--root` инструментом PSDK `rpm 4.16.1.3` прошла;
+  `rpmlib(PayloadIsZstd) <= 5.4.18-1` удовлетворяется.
+- На MVK-T2101 (rpm 4.16.1.3; `ldd /usr/bin/rpm2cpio` показывает
+  `librpmio.so.9` и `libzstd.so.1`, `/usr/bin/zstd` и `unzstd` отсутствуют)
+  подписанный zstd-RPM прочитан и полностью распакован через
+  `/usr/bin/rpm2cpio`; sha256 cpio-потока совпал с PSDK (`dc7afcd6…`).
+  Отдельный CLI `zstd` не запускался. APM-установка zstd-RPM на устройстве
+  не выполнялась: для неё нужен RPM, подписанный developer-сертификатом
+  `lifteo.ru`.
+- Для сравнения проверен xz (`w6T0.xzdio`): 61 038 411 байт (−34,7%),
+  валидатор/устройство читают, но на хосте `rpm-validator` вызывает
+  системный `/usr/bin/rpm2cpio` 4.13, который ошибочно читает подписанный
+  xz-RPM (`cpio: преждевременный конец файла` при всё ещё коде `0`); с
+  `rpm2cpio` из PSDK валидация проходит. От xz отказались в пользу zstd.
+
+### Очистка
+
+Временные тестовые RPM, каталоги распаковки/установки в `/tmp` и файлы на
+MVK-T2101 удалены. На планшете остаётся установленный `2.6.6-8`
+(developer-сертификат; после очистки §5u был переустановлен по запросу
+оператора), в этой проверке пакет не менялся; приложение/устройство не
+останавливались. Рабочее дерево содержит только изменения
+упаковки/документации.
+
+## 2026-12-22 — подсказка в Settings → Servers о недоступности локального сервера на armv7hl
+
+**Уровень проверки: Compiled + guardrails (host); UI на устройстве/эмуляторе
+не проверялся.**
+
+### Причина
+
+На MVK-T2101 (Aurora 5.1.6.110, armv7hl) локальный сервер не работает:
+в armv7hl RPM нет `opencode-cli`, потому что Bun не собирает single-file
+CLI для 32-битного ARM. Ранее приложение оставляло слот «This computer»,
+но не объясняло пользователю причину недоступности.
+
+### Изменения
+
+- `apps/desktop/src/workspace/servers/mod.rs`: `local_server_unavailable()`
+  (`target_arch = "arm"` && `running_on_aurora()` && `has_local_server_slot()`).
+- `features/settings/src/host.rs`, `apps/desktop/src/dialogs/settings/mod.rs`:
+  метод `SettingsHost::local_server_unavailable()` (дефолт `false`) и
+  переопределение для `App`.
+- `features/settings/src/pages/servers.rs`: баннер
+  `settings-local-server-unavailable` в начале Settings → Servers;
+  возможность/строка локального сервера сохранены.
+- `crates/opencode-i18n/locales/rune/{en,ru}.json`: ключи
+  `rune.settings.servers.localUnavailable.{title,description}`.
+- Обновлены `AURORA_FORK.md`, `AURORA_PLAN.md`, `docs/aurora-desktop.md` §5w.
+
+### Проверки
+
+- `cd opencode/packages/desktop && cargo check -p opencode-desktop` —
+  успешно (9 существовавших dead-code warnings, ошибок нет).
+- `cd opencode/packages/desktop && bash scripts/guardrails.sh` —
+  `guardrails: ok (14/14 passed)`.
+- `git -C opencode diff --check` — успешно.
+- UI на устройстве/эмуляторе не проверялся: нужна сборка RPM, подпись
+  developer-сертификатом и установка на MVK. Коммит не выполнялся.
+
+### Установка Release 9 (эмулятор x86_64 и MVK-T2101 armv7hl)
+
+- **RPM x86_64** `ru.lifeteo.opencode-2.6.6-9.x86_64.rpm` (152 МБ, sha256
+  `97e81830…`) собран с payload zstd-19, подписан test regular (Key ID
+  `1d8521d0…`), `rpm-validator -p regular` — OK (предупреждение пустого
+  rpath); установлен на эмулятор AuroraOS-5.2.0.180 через
+  `audb -d emulator package install` (`installed: true, verified: true`),
+  приложение запущено (`Pid 1216`), локальный `opencode-cli serve --service`
+  поднялся, `aurora.pkg` — `2.6.6-9`, sha256 desktop совпал со сборкой.
+- **RPM armv7hl** `ru.lifeteo.opencode-2.6.6-9.armv7hl.rpm` (67 МБ, sha256
+  `faed8218…`) собран с payload zstd-19, подписан developer-сертификатом
+  `lifteo.ru` (Key ID `680aef80…`; подпись выполнялась оператором),
+  `rpm-validator -p regular` — OK (предупреждение пустого rpath);
+  установлен на MVK-T2101 (Aurora 5.1.6.110) через
+  `audb -d mvk package install` (`installed: true, verified: true`),
+  приложение запущено (`Pid 20573`), `current -> 2.6.6-9`, sha256 desktop
+  совпал со сборкой (`c281b7ad…`), бинарник содержит строки баннера
+  RU/EN. Визуальная проверка баннера на экране устройства не выполнялась
+  (нет `audb-agent`/скриншота).
+- Ничего не удалялось: приложение и данные на эмуляторе и MVK оставлены
+  установленными/запущенными; RPM Release 8 (x86_64/aarch64/armv7hl)
+  сохранены в `.rpmbuild/RPMS/<arch>/`, Release 9 — там же; резервные
+  копии — в `/tmp/.private/lifeteo/opencode/rpm-keep-release{8,9}`.

@@ -63,7 +63,7 @@ packaging/aurora/
   Cross.toml, Dockerfile.aarch64          cross-сборка opencode-desktop для aarch64 (образ opencode-aurora-aarch64)
   Dockerfile.armv7hl                      cross-сборка opencode-desktop для armv7hl (образ opencode-aurora-armv7hl)
   Dockerfile.ssh                          сборка встроенного OpenSSH 9.9p2 ssh (образ opencode-aurora-ssh-<arch>)
-  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-8
+  rpm/ru.lifeteo.opencode.spec            spec пакета ru.lifeteo.opencode 2.6.6-9
   rpm/ru.lifeteo.opencode.desktop         .desktop приложения
   rpm/icons/{86x86,108x108,128x128,172x172}/ru.lifeteo.opencode.png
   .aurora-build/                          генерируется при сборке x86_64/aarch64/armv7hl (в git не коммитится)
@@ -85,7 +85,7 @@ aarch64/armv7hl-сборке эти же файлы монтируются в к
 
 Версионирование RPM: `Version` в spec — продуктовая версия апстрима из
 `opencode/package.json` (сейчас `2.6.6`), `Release` — вручную задаваемый номер
-сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `8`): на новую
+сборки порта в рамках этой версии (целое `1, 2, 3…`, сейчас `9`): на новую
 сборку он увеличивается на 1, при смене `Version` сбрасывается в `1`.
 `build.sh` читает `Version`/`Release` из spec, сверяет `Version` с
 `opencode/package.json` (а для x86_64/aarch64 также с
@@ -292,8 +292,14 @@ cd packaging/aurora
    отсутствие RPATH/RUNPATH, `ssh -V` на x86_64.
 5. Собирает RPM инструментом `rpmbuild` из Platform SDK (не хостовым) с
    `LD_LIBRARY_PATH`, `RPM_CONFIGDIR`, `_topdir`, `_tmpdir`, `aurora_root`,
-   `--target "$ARCH"`:
-   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-8.<arch>.rpm`.
+   `--target "$ARCH"`, `_binary_payload w19T0.zstdio`: payload сжимается
+   zstd-19 вместо штатного gzip -9; rpm 4.16.1.3 из PSDK и на устройстве
+   (5.1.6 armv7hl: `ldd /usr/bin/rpm2cpio` показывает `librpmio`/`libzstd`,
+   `/usr/bin/zstd` отсутствует) читает и распаковывает его без запуска CLI
+   zstd. На бинарниках Release 8 armv7hl RPM уменьшился с 93 532 277 до
+   69 684 359 байт (подписанный `test regular`, −25,5%);
+   `rpm-validator -p regular` — OK. Результат:
+   `packaging/aurora/.rpmbuild/RPMS/<arch>/ru.lifeteo.opencode-2.6.6-9.<arch>.rpm`.
    Для всех архитектур `__strip` заменён на `/bin/true` (десктоп уже stripped
    выше, Bun CLI не стрипается).
 6. Подписывает `rpmsign-external sign --key ... --cert ...` с `OPENSSL_CONF`/
@@ -366,7 +372,7 @@ AURORA_SIGN=0 AURORA_VALIDATE=0 ./build.sh
 ## Установка, запуск и проверка в эмуляторе
 
 ```sh
-audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-8.x86_64.rpm
+audb --device emulator package install packaging/aurora/.rpmbuild/RPMS/x86_64/ru.lifeteo.opencode-2.6.6-9.x86_64.rpm
 audb --device emulator app launch ru.lifeteo.opencode
 audb --device emulator logs -n 200      # stderr/stdout приложения в journald
 # или живой хвост по root SSH: ssh -p 2223 -i ~/AuroraOS/vmshare/ssh/private_keys/sdk root@localhost 'journalctl -f'
@@ -410,7 +416,7 @@ Askpass-диалогов host key/пароля. `OpenURI` каталогов (в
 историческому `opencode/aurora`.
 
 Установка через APM кладёт пакет в `/opt/app/ru.lifeteo.opencode/<version>-<release>/`
-(например, `2.6.6-8`);
+(например, `2.6.6-9`);
 `rpm -q` пакет не увидит. Отдельно проверяется запуск с иконки
 (лончер/сплэш), а не только через `audb`.
 
@@ -498,6 +504,14 @@ IMA appraisal, staged-копия не создаётся). `OpenURI` катал�
   корневой манифест отвергается валидатором. Один RPM подходит для 5.1/5.2.
 - Для бустера `silica-qt5` ELF экспортирует `main` (`RUSTFLAGS` с
   `-Wl,--export-dynamic` в `build.sh`, `build.rs` в MVP).
+- Payload RPM сжимается zstd-19 (`_binary_payload w19T0.zstdio`): нужен
+  rpm/librpmio с поддержкой zstd (`rpmlib(PayloadIsZstd) <= 5.4.18-1`;
+  проверено на rpm 4.16.1.3 PSDK и MVK-T2101/5.1.6; на устройстве
+  `ldd /usr/bin/rpm2cpio` показывает `librpmio`/`libzstd`, `/usr/bin/zstd`
+  и `unzstd` отсутствуют). На хосте с
+  системным `/usr/bin/rpm2cpio` 4.13 `rpm-validator` ошибочно читает
+  подписанный RPM с xz-payload (`cpio: преждевременный конец файла` при коде
+  `0`), поэтому выбран zstd.
 
 ## Статус проверок
 

@@ -1,6 +1,6 @@
 # Реальный `opencode-desktop` на ОС Аврора: технический отчёт
 
-Дата проверки: 2026-12-21 (обновление 2026-12-22: §5u — Device MVK-T2101) (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
+Дата проверки: 2026-12-21 (обновление 2026-12-22: §5u — Device MVK-T2101, §5v — payload RPM на zstd, Release 9, §5w — подсказка о локальном сервере armv7hl) (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
 песочницы, локальный сервер/`opencode-cli`, §5c — F5 Maliit IME, `Export
 logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера, §5e —
 clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и Aurora
@@ -2540,6 +2540,108 @@ GPU/Vulkan, а devtools-снимок требует GPU-адаптер (`no GPU 
 исходные RPM в `packaging/aurora/.rpmbuild/RPMS/` не менялись. Коммит
 не выполнялся.
 
+## 5v. 2026-12-22: payload RPM переведён на zstd (Release 9)
+
+**Уровень: host (PSDK `rpmbuild`/`rpm-validator`, пересборка payload
+существующих бинарников Release 8); дополнительно на реальном устройстве
+MVK-T2101 (Aurora 5.1.6.110, armv7hl) проверено чтение и распаковка
+zstd-payload через `rpm2cpio` (это не установка пакета и не уровень Device).
+Полная сборка бинарника, подпись и установка Release 9 не выполнялись.**
+
+### Причина и изменения
+
+- RPM Release 8 armv7hl занимал 93 532 277 байт (89,2 МиБ) при payload
+  gzip -9; распакованное содержимое — 208 974 860 байт, из которых
+  206 298 684 байта (98,7%) — stripped-бинарник `ru.lifeteo.opencode`
+  (`.text` 144,8 МБ, `.rodata` 39,6 МБ), поэтому замена только формата
+  сжатия даёт основной эффект без изменения кода и фич.
+- `packaging/aurora/build.sh`: в `RPM_MACROS` добавлен
+  `--define "_binary_payload w19T0.zstdio"` (zstd-19 вместо штатного gzip).
+  `packaging/aurora/rpm/ru.lifeteo.opencode.spec`: `Release` поднят
+  `8` → `9`.
+- Обновлены `packaging/aurora/README.md`, `AURORA_PLAN.md`,
+  `AURORA_FORK.md`, `AURORA_HISTORY.md`.
+
+### Проверки
+
+- PSDK `rpmbuild 4.16.1.3`, `_binary_payload w19T0.zstdio`: у подписанного
+  `test regular` RPM `PAYLOADCOMPRESSOR=zstd`, `PAYLOADFLAGS=19T0`, размер
+  69 684 359 байт (−25,5% от 93 532 277), `SIZE` — те же 208 974 860 байт;
+  содержимое совпало побайтно (sha256 бинарника `3cf00e2e…`, `ssh`
+  `2b8e164f…`).
+- `rpm-validator -p regular` (PSDK): код `0`, единственное предупреждение —
+  `[rpath] The rpath in binary is empty`.
+- PSDK `rpm 4.16.1.3` установил zstd-RPM в чистый `--root`;
+  `rpmlib(PayloadIsZstd) <= 5.4.18-1` удовлетворяется.
+- MVK-T2101 (rpm 4.16.1.3): подписанный zstd-RPM прочитан и полностью
+  распакован через `/usr/bin/rpm2cpio`; sha256 cpio-потока совпал с PSDK
+  (`dc7afcd6…`). На устройстве `ldd /usr/bin/rpm2cpio` показывает
+  `librpmio.so.9` и `libzstd.so.1`, `/usr/bin/zstd` и `unzstd`
+  отсутствуют; отдельный CLI `zstd` не запускался. APM-установка zstd-RPM
+  на MVK не выполнялась — для неё нужен RPM, подписанный
+  developer-сертификатом `lifteo.ru`.
+- Для сравнения проверен xz (`w6T0.xzdio`): 61 038 411 байт (−34,7%),
+  PSDK-валидатор и устройство читают его штатно; на хосте `rpm-validator`
+  вызывает системный `/usr/bin/rpm2cpio` 4.13, который ошибочно читает
+  подписанный xz-RPM (`cpio: преждевременный конец файла` при коде `0`), а
+  с `rpm2cpio` из PSDK валидация проходит. Выбран zstd как не требующий
+  обходов на хосте.
+
+### Ограничения
+
+- Release 9 не собирался полной `build.sh` (binaries/подпись/установка);
+  проверен только payload на бинарниках Release 8. Временные файлы и
+  тестовые RPM удалены; на планшете остаётся установленный `2.6.6-8`
+  (developer-сертификат; переустановлен после очистки §5u), в этой проверке
+  пакет не менялся.
+
+## 5w. 2026-12-22: подсказка о недоступности локального сервера на armv7hl
+
+**Уровень: Compiled + guardrails (host); RPM Release 9 собран/подписан/
+провалидирован и установлен на эмулятор x86_64 и MVK-T2101 (armv7hl),
+приложения запущены; визуальная проверка баннера на экране не выполнялась.**
+
+### Причина
+
+На MVK-T2101 (Aurora 5.1.6.110, armv7hl) в `ru.lifeteo.opencode` нет
+`opencode-cli`: Bun 1.4.4 не собирает single-file CLI для 32-битного ARM,
+поэтому локальный сервер «This computer» не запускается — ограничение
+зафиксировано в §5u и §6. Пользователь видел только недоступный локальный
+сервер без явного объяснения, почему он не работает.
+
+### Изменения
+
+- `apps/desktop/src/workspace/servers/mod.rs`:
+  `local_server_unavailable()` возвращает `true` только при
+  `target_arch = "arm"`, `running_on_aurora()` и наличии слота локального
+  сервера (`has_local_server_slot()`).
+- `features/settings/src/host.rs`, `apps/desktop/src/dialogs/settings/mod.rs`:
+  метод `SettingsHost::local_server_unavailable()` (дефолт `false`) и его
+  переопределение для `App`.
+- `features/settings/src/pages/servers.rs`: баннер
+  `settings-local-server-unavailable` в начале страницы Settings → Servers
+  (предупреждение + объяснение); single/multi-раскладки и строка
+  «This computer» не меняются.
+- `crates/opencode-i18n/locales/rune/{en,ru}.json`:
+  `rune.settings.servers.localUnavailable.{title,description}`.
+- Обычный Linux/Windows/macOS/wasm, эмулятор x86_64 и aarch64 не
+  затрагиваются; возможность создать/включить локальный сервер остаётся.
+
+### Проверки
+
+- **Compiled:** `cd opencode/packages/desktop && cargo check -p opencode-desktop`
+  — успешно.
+- **Guardrails:** `bash scripts/guardrails.sh` — `ok (14/14 passed)`,
+  включая `tables-check` (i18n) и `text-clip`.
+- **UI:** визуально на устройстве/эмуляторе не проверялся (нет
+  `audb-agent`/скриншота на MVK). Собран RPM Release 9 с этим изменением
+  (`x86_64` — test regular, `armv7hl` — developer-сертификат `lifteo.ru`,
+  `rpm-validator -p regular` OK), установлен на эмулятор AuroraOS-5.2.0.180
+  (x86_64) и MVK-T2101 (Aurora 5.1.6.110, armv7hl), приложения запущены и
+  оставлены установленными; `aurora.pkg` — `2.6.6-9`, sha256 desktop
+  совпали со сборками (`d1e1bb8d…` x86_64, `c281b7ad…` armv7hl), бинарник
+  armv7hl содержит строки баннера RU/EN. Коммит не выполнялся.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -2633,7 +2735,8 @@ GPU/Vulkan, а devtools-снимок требует GPU-адаптер (`no GPU 
   провалидирован). **MVK-T2101** (5.1.6/armv7hl) проверен 2026-12-22
   (§5u): RPM Release 8 подписан developer-сертификатом и установлен,
   Device-проверки F4/F5/F9/SSH/внешнего сервера пройдены; TrustPhone T1
-  (5.2.2/aarch64) проверен на уровне Device (§5h, §5t).
+  (5.2.2/aarch64) проверен на уровне Device (§5h, §5t). Следующая сборка —
+  Release 9 с payload zstd-19 (§5v).
 - Форк Rune F5 (Maliit) закоммичен `baca8d1e` и запушен в ветку `aurora`
   (docs-коммит `868ca7c5`); правки 2026-12-20 (OpenURI-интенты `8059394c`,
   CPU-only Slug-фоллбэк `c9cb91c9`, фикс `wl_shell configure` `77f537d6`,

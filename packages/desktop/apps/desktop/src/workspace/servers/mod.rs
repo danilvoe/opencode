@@ -131,6 +131,13 @@ pub fn local_server_forced_disabled() -> bool {
     has_local_server_slot() && no_local_server_override()
 }
 
+/// Whether the local "This computer" server cannot run in this build: на Авроре armv7hl RPM
+/// не включает `opencode-cli`, так как Bun не собирает 32-битный ARM (armv7hl). Слот и строку
+/// локального сервера не убираем — показываем пользователю предупреждение.
+pub fn local_server_unavailable() -> bool {
+    cfg!(target_arch = "arm") && crate::dirs::running_on_aurora() && has_local_server_slot()
+}
+
 /// Whether the local "This computer" server is currently disabled (by CLI/env override, persisted
 /// `Settings::disable_local_server`, or the synchronized boot marker before SQLite loads).
 pub fn local_server_disabled() -> bool {

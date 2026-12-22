@@ -555,6 +555,10 @@ impl SettingsHost for App {
         self.live() && crate::servers::local_server_forced_disabled()
     }
 
+    fn local_server_unavailable(&self) -> bool {
+        self.live() && crate::servers::local_server_unavailable()
+    }
+
     fn set_disable_local_server(&mut self, disabled: bool, tx: &mut Tx) {
         App::set_disable_local_server(self, disabled, tx);
     }

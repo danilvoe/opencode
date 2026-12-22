@@ -307,7 +307,7 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         popup::open(s, build_add_server_menu(items), "settings-add-server", tx, |s: &mut H, picked, tx| handle_add_pick(s, picked, tx));
     });
     let single = servers.len() <= 1;
-    let sections = if single {
+    let mut sections = if single {
         match servers.first() {
             Some(own) => {
                 let conn = connection_row(s, p, own, false);
@@ -322,7 +322,26 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
             servers_multi_card(s, p, server, ready, connection_row(s, p, server, ready))
         }).collect()
     };
+    if s.local_server_unavailable() {
+        sections.insert(0, local_server_unavailable_banner(p));
+    }
     servers_page_frame(s, p, single, add, sections)
+}
+
+/// Предупреждение для armv7hl на Авроре: локальный сервер не запустится, так как в RPM нет
+/// `opencode-cli` (Bun не собирает 32-битный ARM).
+fn local_server_unavailable_banner(p: &Pal) -> El {
+    const COPY: rune::TextStyle = rune::TextStyle::new(13.0, 440.0).lh(18.0);
+    let copy = col()
+        .grow(1.0).shrink().min_w(0.0).gap(2.0)
+        .child(text(t!("rune.settings.servers.localUnavailable.title")).font(BODY_MED.lh(16.0)).color(p.text).wrap())
+        .child(text(t!("rune.settings.servers.localUnavailable.description")).font(COPY).color(p.muted).wrap());
+    row()
+        .key("settings-local-server-unavailable").role("status")
+        .w_full().px(16.0).py(12.0).gap(8.0).items_start().radius(8.0)
+        .fill(p.layer1).box_shadow(Pal::ring_in(p.border_muted))
+        .child(icon(&ic::WARNING, 16.0).color(p.warning).shrink_by(0.0))
+        .child(copy)
 }
 
 fn shell_row<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, server: &Server, target: &str) -> Vec<El> {

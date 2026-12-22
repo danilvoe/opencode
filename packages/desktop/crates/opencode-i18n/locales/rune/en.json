@@ -591,6 +591,8 @@
   "rune.settings.server.local": "Local server",
   "rune.settings.servers.disabled": "Disabled",
   "rune.settings.servers.localForcedDisabled": "Disabled for this session by --no-local-server or OPENCODE_NO_LOCAL_SERVER",
+  "rune.settings.servers.localUnavailable.description": "This 32-bit ARM build does not include the opencode-cli binary: Bun does not support 32-bit ARM, so the local server cannot start. Connect to an external server instead.",
+  "rune.settings.servers.localUnavailable.title": "Local server is unavailable on armv7hl",
   "rune.settings.timeline.row.fileLinks.description": "Where a click on a file link in a reply takes you. Right-click a link for both",
   "rune.settings.timeline.row.fileLinks.sidePanel": "Side panel",
   "rune.settings.timeline.row.fileLinks.title": "Open file links in",

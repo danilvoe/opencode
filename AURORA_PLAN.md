@@ -2,7 +2,29 @@
 
 Обновлено: 2026-12-22. Рабочая ветка — `avrora` в `opencode/`.
 
-**Последнее обновление (2026-12-22, Device MVK-T2101 / Aurora 5.1.6.110,
+**Обновление (2026-12-22, подсказка о локальном сервере на armv7hl):** в
+Settings → Servers для Авроры/armv7hl добавлен предупреждающий баннер:
+локальный сервер недоступен, потому что в armv7hl RPM нет `opencode-cli`
+(Bun не собирает 32-битный ARM), нужно подключаться к внешнему серверу.
+Слот/строка «This computer» и возможность включения сохранены. Условие
+показывается только на Авроре с `target_arch = "arm"`; уровень — Compiled
+(`cargo check -p opencode-desktop`) + guardrails 14/14, UI на
+устройстве/эмуляторе не проверялся (нужна сборка/установка RPM).
+Подробности — `AURORA_FORK.md`, `AURORA_HISTORY.md` 2026-12-22.
+
+**Обновление (2026-12-22, payload RPM → zstd, Release 9):** payload RPM в
+`packaging/aurora/build.sh` переведён со штатного gzip -9 на zstd-19
+(`_binary_payload w19T0.zstdio`), `Release` в spec поднят `8` → `9`.
+Проверка payload на существующих бинарниках Release 8 (PSDK `rpmbuild`
+4.16.1.3, подпись `test regular`): armv7hl RPM 93 532 277 → 69 684 359 байт
+(−25,5%), `rpm-validator -p regular` — OK; rpm 4.16.1.3 на MVK-T2101 читает
+и полностью распаковывает zstd-payload (sha256 совпал). На планшете остаётся
+установленный Release 8 (developer-подпись; переустановлен после §5u), в этой
+проверке пакет не менялся. Полная сборка, подпись и установка Release 9 не
+выполнялись; подробности — `docs/aurora-desktop.md` §5v и
+`AURORA_HISTORY.md` 2026-12-22.
+
+**Обновление (2026-12-22, Device MVK-T2101 / Aurora 5.1.6.110,
 armv7hl):** планшет MVK-T2101 снова на связи (`audb --device mvk` по SSH);
 Release 8 armv7hl (`ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm`, бинарник
 `3cf00e2e…`) переподписан developer-сертификатом `lifteo.ru` (тестовый
@@ -1132,8 +1154,9 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
   автоматизированы) — в `AURORA_HISTORY.md` и `docs/aurora-mvp.md`.
 - **Актуальный статус после 2026-12-22:** Device-проверка MVK-T2101
   (5.1.6/armv7hl) выполнена для Release 8 (§5u `docs/aurora-desktop.md`,
-  запись `AURORA_HISTORY.md` 2026-12-22); закрыты пункты, явно проверенные
-  в §5u; остаются перечисленные там ограничения (полный SSH-вход/туннель,
+  запись `AURORA_HISTORY.md` 2026-12-22); для следующей сборки Release 9
+  payload RPM переведён на zstd-19 (`build.sh`, §5v). Закрыты пункты, явно
+  проверенные в §5u; остаются перечисленные там ограничения (полный SSH-вход/туннель,
   провайдер/интернет/QR-туннель/создание сессии, TLS OS root store,
   pairing QR на armv7hl без `opencode` CLI, `preedit`/замена диапазонов и
   `imInitiatedHide`/`activationLostEvent`, иконка Home, внешняя вставка,
