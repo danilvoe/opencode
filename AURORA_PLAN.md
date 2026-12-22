@@ -1,8 +1,34 @@
 # AURORA_PLAN — план портирования OpenCode (Rune) на ОС Аврора
 
-Обновлено: 2026-12-21. Рабочая ветка — `avrora` в `opencode/`.
+Обновлено: 2026-12-22. Рабочая ветка — `avrora` в `opencode/`.
 
-**Последнее обновление (2026-12-21, клавиатура Maliit):** экранная клавиатура
+**Последнее обновление (2026-12-22, Device MVK-T2101 / Aurora 5.1.6.110,
+armv7hl):** планшет MVK-T2101 снова на связи (`audb --device mvk` по SSH);
+Release 8 armv7hl (`ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm`, бинарник
+`3cf00e2e…`) переподписан developer-сертификатом `lifteo.ru` (тестовый
+`regular` на 5.1.6 отозван), прошёл `rpm-validator -p regular` и проверен на
+уровне **Device** (подробно — `docs/aurora-desktop.md` §5u,
+`AURORA_HISTORY.md` 2026-12-22). Закрыты ранее открытые Device-пункты MVK:
+установка/запуск через RuntimeManager, диалог разрешений (реальный touch →
+`Internet, UserDirs`), песочница/XDG-пути/noexec, F4 (окно 1200×2000,
+viewport 600×1000 pt, UI 2×, safe area 0, второе окно в том же процессе),
+Maliit/keyboard_inset на 5.1.6 (inset 260 pt, оконный rect с `y=1480`,
+`height=520`, диалог «Add server»/его футер, поиск Settings,
+secure-поле F9, свайп-скрытие/возврат тапом), внешний сервер
+(pairing-ссылка, адрес+пароль, health, удаление, отказ самоподписанного
+TLS), SSH-плагин (встроенный OpenSSH armv7hl, Askpass host key/пароль,
+в песочнице `~/.ssh` не меняется), `Export logs` (ZIP в `~/Downloads`;
+reveal на 5.1.6 — `ru.omp.RuntimeManager.Error.HandlerNotFound`), About
+(`Version 2.6.6-8` + строка форка), in-app copy/paste. Остаются:
+полный SSH-вход/туннель/ControlMaster, live-сессия у провайдера/публичный
+DNS/интернет/QR-туннель (pairing QR на armv7hl не работает без `opencode`
+CLI), TLS через OS root store (нужен root), запуск с иконки Home (нет
+`audb-agent`/скриншотов), внешняя вставка из другого приложения,
+`ElementShader`/`NativeSurface`/`Effect`/office-engine на MVK; APM после
+uninstall оставил пустой root-owned `/usr/libexec/ru.lifeteo.opencode`.
+Коммит не выполнялся; см. `docs/aurora-desktop.md` §5u.
+
+**Обновление (2026-12-21, клавиатура Maliit):** экранная клавиатура
 больше не перекрывает поле ввода чата и другие поля — `rune-window` читает
 Maliit `updateInputMethodArea` (форматы `y>0` на эмуляторе 5.2.0 и
 высота-only `(0,0,w,h)` на TrustPhone T1 5.2.2) и отдаёт `keyboard_inset`
@@ -1104,3 +1130,12 @@ macOS, обычный Linux вне `ID=auroraos`, `wasm32`, мобильные) 
 - MVP-проверки 2026-12-18 (эмулятор и Device MVK-T2101) остаются в силе;
   ограничения устройства (нет `audb-agent`/root SSH, скриншоты/иконка Home не
   автоматизированы) — в `AURORA_HISTORY.md` и `docs/aurora-mvp.md`.
+- **Актуальный статус после 2026-12-22:** Device-проверка MVK-T2101
+  (5.1.6/armv7hl) выполнена для Release 8 (§5u `docs/aurora-desktop.md`,
+  запись `AURORA_HISTORY.md` 2026-12-22); закрыты пункты, явно проверенные
+  в §5u; остаются перечисленные там ограничения (полный SSH-вход/туннель,
+  провайдер/интернет/QR-туннель/создание сессии, TLS OS root store,
+  pairing QR на armv7hl без `opencode` CLI, `preedit`/замена диапазонов и
+  `imInitiatedHide`/`activationLostEvent`, иконка Home, внешняя вставка,
+  GPU-триггеры/`Effect`/office-engine, пустой root-owned
+  `/usr/libexec/ru.lifeteo.opencode`).

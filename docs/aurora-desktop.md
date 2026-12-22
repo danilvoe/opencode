@@ -1,6 +1,6 @@
 # Реальный `opencode-desktop` на ОС Аврора: технический отчёт
 
-Дата проверки: 2026-12-21 (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
+Дата проверки: 2026-12-21 (обновление 2026-12-22: §5u — Device MVK-T2101) (M1: F2/F3, F4, §5b — `UserDirs`, XDG-пути
 песочницы, локальный сервер/`opencode-cli`, §5c — F5 Maliit IME, `Export
 logs`, перенос кнопок no-server, §5d — видимый текст prompt-композера, §5e —
 clipboard/no-server/NeedsGpu-триггеры, CPU-only Slug-фоллбэк и Aurora
@@ -11,13 +11,16 @@ pairing и нецелевые платформы, §5m — safe area под вы
 эмуляторе и TrustPhone T1, §5n — скрытие caption-кнопок Rune на TrustPhone
 T1, §5q — встроенный OpenSSH `ssh` для SSH-плагина и `OpenURI` каталогов
 через `openDirectory` (Emulator + Device T1), §5t — клавиатура Maliit
-поднимает UI через `keyboard_inset` (Emulator + Device T1) и armv7hl RPM
-снова собирается). Уровни: **Emulator** (эмулятор
+поднимает UI через `keyboard_inset` (Emulator + Device T1), §5u —
+Device-проверка MVK-T2101 (Aurora 5.1.6.110, armv7hl): установка
+developer-подписанного Release 8, permissions/песочница, F4/F5/F9,
+`keyboard_inset` в диалогах/поиске, внешний сервер, SSH-плагин и
+`Export logs`). Уровни: **Emulator** (эмулятор
 AuroraOS-5.2.0.180, x86_64) и **Device** (TrustPhone T1, Aurora 5.2.2.140,
-aarch64, 64-битный userspace, §5h); armv7hl-реальный `opencode-desktop`
-собран в §5j (Bun CLI для armv7hl не собирается — только внешний сервер);
-MVK-T2101 (5.1.6) не проверялся (был недоступен по сети в сессии 2026-12-20).
-Целевая платформа порта — только ОС Аврора; нецелевые платформы
+aarch64, 64-битный userspace, §5h; MVK-T2101, Aurora 5.1.6.110, armv7hl,
+§5u); armv7hl-реальный `opencode-desktop` собран в §5j (Bun CLI для armv7hl
+не собирается — только внешний сервер). Целевая платформа порта — только ОС
+Аврора; нецелевые платформы
 (Windows/macOS/обычный Linux/wasm/мобильные) вне объёма приёмки
 (корневой `AGENTS.md` §1).
 
@@ -2335,6 +2338,208 @@ aarch64). MVK-T2101/5.1.6/armv7hl на устройстве не проверя�
 остановлено, эмулятор остановлен, устройство возвращено на Home; на T1
 установлен пакет `2.6.6-8`, разрешения выданы.
 
+## 5u. MVK-T2101 (Aurora 5.1.6.110, armv7hl): Device-проверка Release 8 (2026-12-22)
+
+**Уровень проверки: Device** (MVK-T2101, Aurora 5.1.6.110, userspace
+`armv7hl` при ядре `aarch64`, экран 1200×2000, `theme_pixel_ratio=1`,
+`audb --device mvk` по SSH: `audb-agent`/root SSH на устройстве нет).
+Код и RPM в этой сессии не пересобирались: взят существующий
+`ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm` (бинарник sha256
+`3cf00e2e…`), с него снята подпись `test regular` и он подписан
+developer-сертификатом `lifteo.ru` (Key ID `680aef80…`; тестовый
+`regular` на 5.1.6 отозван), `rpm-validator -p regular` — OK (только
+warning пустого rpath). Установлен через APM (`installed: true,
+verified: true`), sha256 установленного
+`/opt/app/ru.lifeteo.opencode/2.6.6-8/bin/ru.lifeteo.opencode`
+совпал; в пакете нет `opencode-cli` (armv7hl) и есть symlink
+`/usr/libexec/ru.lifeteo.opencode/ssh` → `.../libexec/ssh`.
+
+Наблюдение: прямой запуск (и `--inspect-socket <path>` в whitelisted
+каталоге данных — live `snap`/`tree`/`input` без скриншотов `audb`),
+запуск через RuntimeManager и воспроизведённый firejail-профиль
+(`/proc/<pid>/cmdline`), плюс реальный touch через `/dev/input/event3`
+(protocol B). Headless `--snap` на MVK недоступен: в образе нет
+GPU/Vulkan, а devtools-снимок требует GPU-адаптер (`no GPU adapter`).
+
+### Проверено на устройстве
+
+- **Первый запуск/разрешения:** `audb app launch` показал системный
+  `lipstick-windowprompt` (`PermissionPrompt.qml`); тап по «Accept»
+  реальным touch выдал `GetGrantedPermissions 100000 ru.lifeteo.opencode`
+  → `['Internet', 'UserDirs']`, `GetShowPrompt` → `0`. Повторные
+  `audb app stop/launch` запускаются без диалога; приложение работает
+  под `firejail --private-bin=ru.lifeteo.opencode ... --profile=
+  /etc/sailjail/permissions/{Internet,UserDirs,Base}.permission`.
+  В `mountinfo`: `~/Documents`, `~/Downloads`, `~/Music`, `~/Pictures`,
+  `~/Public`, `~/Videos`, `~/.local/share/ru.lifeteo/opencode`,
+  `~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode` —
+  `rw,nosuid,nodev,noexec`; `/opt/app/ru.lifeteo.opencode/2.6.6-8` —
+  `rw,nosuid,nodev,noatime`; `~/.ssh` не примонтирован.
+- **Окно/рендер (F4):** Wayland globals: `wl_compositor`, `wl_shm`,
+  `qt_surface_extension`, `qt_windowmanager`, `wl_seat`, `wl_output`,
+  `wl_shell`, `qt_touch_extension`; `xdg_wm_base` отсутствует.
+  `wl_output.geometry(0,0,144,240)`, `mode(1200,2000,60000)`,
+  `scale(1)`; `wl_shell_surface.set_toplevel()`,
+  `set_title("OpenCode Dev")`, `set_class("ai.opencode.desktop.local")`;
+  `qt_extended_surface.set_content_orientation_mask(1)`,
+  `update_generic_property("STATUSBAR_VISIBLE", "false")`,
+  `onscreen_visibility(5)`; `wl_shm_pool.create_buffer(…, 1200, 2000,
+  4800, 0)`. `RUNE_AURORA_SAFE_AREA cutout_height=none width=0 x=0 y=0
+  window_scale=1.0 safe_area=[0.00, 0.00, 0.00, 0.00] source=none
+  error=cutout_area/height unset` (на 5.1.6 `cutout_area` не задан —
+  safe area 0); viewport live-tree `[600×1000]`, `scale 2.0`,
+  `text_scale 2.0`; в `system.json` (`Export logs`):
+  `displays=[{1200,2000,scale:1.0}]`, `windowScale=2.0`, `windowCount=1`,
+  `renderer.cpuFirstNeedsGpu=null`, `gpuReady=false`, `arch=arm`.
+  Процесс: `VmRSS` ≈ 138–157 МБ, 20–27 потоков; в `/proc/<pid>/maps`
+  только `libwayland-client.so.0.21.0`, `libxkbcommon.so.0.0.0`,
+  без `libvulkan`/`libEGL`/`libGLES`; в логах нет `no GPU`/`needs the
+  GPU`/`panic`; строка `text rendering: default draws as
+  WindfoilChromium: This renderer can't build the outline shader…`
+  подтверждает CPU-фоллбэк SlugText, текст в live-снимках читаемый.
+  No-server экран (`No OpenCode server found`, `Retry`, `Add server`,
+  `Disable local server`) отрисован корректно, кнопки в пределах
+  окна; `state/opencode/service.json` в данных приложения отсутствует
+  (локального CLI/sidecar на armv7hl нет).
+- **Второе окно:** `File → New Window` в том же процессе открыло
+  второе полноэкранное окно (в `windows` два ключа; оба 600×1000 pt,
+  `snap` 1200×2000; потоки 21→32, RSS 142→175 МБ, два
+  `memfd:rune-frame`). `File → Close Window` во втором окне закрыл
+  его (осталась одна запись, RSS 155 МБ, 26 потоков); после закрытия
+  `privateTopmostWindowProcessId` стал `0` (системный экран/переключатель
+  задач), реальные touch до оставшегося окна не доходили — как и на T1
+  (§5h), визуально экран задач не проверялся.
+- **UI/меню/About:** hamburger → `File` (`New Session`, `Settings`,
+  `New Window`, `Close Window`, `Quit`), `Help` (`OpenCode
+  Documentation`, `Support Forum`, `Export Logs…`, `Check for
+  Updates…`, `Share Feedback`, `Report a Bug`). `Settings` открывается
+  (`Back to app`, поиск, секции Preferences/Appearance/…/Server/
+  Pairing/About). `About`: `Version 2.6.6-8` и строка
+  `Unofficial fork for Aurora OS — not an official build from
+  https://opencode.ai/`; тап по версии показывает `Copied` (тултип).
+  Заголовок окна — `OpenCode Dev` (release-сборка порта).
+- **Clipboard в UI:** в поле `Pairing link` диалога «Add server»
+  введено `abc123`, `Ctrl+A`/`Ctrl+C`/`Backspace`/`Ctrl+V` (через
+  input-события inspect) — поле восстановило `abc123`. Внешняя
+  вставка из другого приложения (Notes) на MVK не проверялась.
+- **Внешний сервер (armv7hl работает без локального CLI):** на хосте
+  поднят `opencode-cli 2.6.6 serve --hostname 0.0.0.0 --port 4096` с
+  временным паролем (`192.168.2.12`, проверка с MVK прошла: curl
+  `/api/info` → `Unauthorized` без пароля). Pairing-ссылка
+  (`POST /api/pair` → `/auth/connect/<code>`) из диалога «Add server»
+  добавила сервер `192.168.2.12:4096`: строка с зелёной точкой,
+  `servers.json` (экспортный, из ZIP `Export logs`) —
+  `remote/http/healthy`, `version: 2.6.6`.
+  Режим «Use password»: `http://192.168.2.12:4096` + 24-символьный
+  пароль, имя `HostPW` — сервер добавлен и healthy; поле пароля
+  рисует точки (24 bullets в `snap`). Меню сервера (`Edit`,
+  `Terminal shell`, `Hide`, `Remove…`); `Remove…` → подтверждение
+  `Remove 192.168.2.12:4096?` → `Remove` удалил сервер (остался
+  `This computer`). При остановке хостового сервера точка стала
+  красной, после повторного запуска — снова зелёной (опрос health
+  не мгновенный: переходы наблюдались с задержкой ~15–35 с).
+  Меню `Add SSH server`/`Add server` на странице Server работает;
+  в песочнице внешний сервер тоже подключается (в `ss` на хосте —
+  установленные TCP-соединения `192.168.2.45 → 192.168.2.12:4096`).
+- **TLS:** самоподписанный сертификат (`socat OPENSSL-LISTEN:4443` →
+  `opencode-cli:4096`) с MVK `curl` отвергнут (exit 60), в приложении
+  `https://192.168.2.12:4443` + пароль → alert `Could not connect to
+  server`. Доверие через OS root store на MVK не проверялось: добавить
+  CA в `/etc/pki/ca-trust/...` без root SSH нельзя.
+- **Pairing QR-плагин:** `Settings → Pairing` показывает `Pair a
+  device`/`Remote access`/`Keep screen active`; `Pair device` на
+  armv7hl не создаёт QR: `plugin pairing: [pairing] service command
+  failed: get remote: opencode: No such file or directory (os error
+  2)`, в диалоге `Could not set up remote access.` (`Use an address`/
+  `Try again`). Это следствие отсутствия bundled CLI на armv7hl.
+- **Export logs / OpenURI:** `Help → Export Logs…` создал
+  `~/Downloads/opencode-debug-20261222T042100.zip` (8 304 байта,
+  10 файлов: `perf.json`, `perf/rune-perf-v1.json`, `system.json`,
+  `settings.json`, `plugins.json`, `servers.json`, `browser.json`,
+  `crash.json`, `updater.json`, `manifest.json`; файла
+  `server-1/opencode.log` нет — локального CLI на armv7hl нет);
+  тост `Logs exported` + путь + `Open containing folder`. И
+  auto-reveal, и кнопка тоста вызывают `reveal_path`, но на 5.1.6
+  `ru.omp.RuntimeManager.Error.HandlerNotFound` (файловый менеджер
+  `ru.omp.filemanager` в системе есть, но обработчик
+  `openDirectory`/OpenURI не зарегистрирован); `inode/directory`
+  ошибки нет, ZIP создаётся. В песочнице `Export logs` также создал
+  ZIP (`…043542.zip`, 8 464 байта) в `~/Downloads`.
+- **SSH-плагин (встроенный OpenSSH):** `/usr/libexec/ru.lifeteo.opencode/ssh`
+  (`OpenSSH_9.9p2, OpenSSL 3.0.2`) работает на armv7hl; в `Settings →
+  Server → Add SSH server`: `defaultuser@127.0.0.1` → Askpass-диалог
+  host key `Connect to 127.0.0.1` (ED25519 SHA256
+  `iJVcoGKcZ6xVTFQft1GJIX2Rh+8poJQAxmHDJufrIfs`) → `Trust and
+  connect` → Askpass-запрос `defaultuser@127.0.0.1's password:`.
+  Проверено и при прямом запуске (создался
+  `/opt/app/.../libexec/ssh -T -o RemoteCommand=none -o RequestTTY=no
+  -o PermitLocalCommand=no -o ControlMaster=auto …`), и в
+  firejail-профиле: в песочнице `known_hosts` вне `~/.ssh` не изменился
+  (sha256 до/после совпал; `~/.ssh` внутри не примонтирован), после
+  `Cancel` ssh-процесс завершился, сервер не сохранён. Полный
+  SSH-вход/туннель/`ControlMaster`/bootstrap не проверялись (пароль
+  `defaultuser` не вводился).
+- **Maliit IME и `keyboard_inset` (Release 8) на 5.1.6:** поток
+  `rune-maliit-ime` создаётся при фокусе. Реальный touch по полю
+  `Pairing link`/`Server address` открывает Maliit; `window-body`
+  сжимается 1000→740 pt (inset 260 pt = 520 px; Maliit 5.1.6
+  `jolla-keyboard.qml` строит оконный прямоугольник с верхом
+  `y = screenHeight - columnHeight = 1480` и `height = 520` при экране
+  2000 px (ширина по `inputItems.width`) — обработан
+  `keyboard_inset_from_area`), диалог `dialog-server` поднимается
+  `347.5→163.5/217.5 pt`, футер `dialog-server-footer` остаётся видимым
+  до `y=576.5 < 740` (ранее в §5i/§5t футер уходил под клавиатуру —
+  на MVK не воспроизводится). Нажатие реальной клавиши Maliit `q`
+  (физические 65,1636) вставило `q` в поле `Server address` и `q`-bullet
+  в secure-поле `Password`; `Backspace` (1105,1844) удалил символ
+  (`abc123`→`''`, bullet→placeholder). Свайп вниз по клавиатуре
+  (600,1600→600,1950) скрыл её (`window-body` 740→1000), фокус и
+  текст сохранились; повторный тап по полю снова показал её (740).
+  То же проверено в поле поиска Settings (`q` → `Backspace`) и в
+  песочнице (firejail-профиль): `dialog-server`/`window-body 740`,
+  secure-поле с bullet, `snap` подтверждает отсутствие перекрытия.
+- **F9 secure-IME:** поле `Password` (`secure=True`) в режиме
+  «Use password»; Maliit показывается при фокусе; реальный ввод `q` →
+  1 bullet, `Backspace` → пусто/placeholder; `inspect input type`
+  24-символьного пароля → 24 bullets (в `snap`), далее сервер
+  успешно добавлен. Курсорный прямоугольник для secure-поля
+  по-прежнему не публикуется (ограничение §5i).
+
+### Не проверено / ограничения
+
+- Полный SSH-вход, `ControlMaster`, `-L`-туннель и Askpass-пароль
+  (нужны учётные данные) — как и на T1.
+- Создание/открытие live-сессии у провайдера (нужен провайдер),
+  публичный DNS/интернет, сканирование pairing QR другим устройством
+  и OpenTunnel — на MVK не проверялись; QR-плагин на armv7hl не
+  работает без `opencode` CLI (см. выше).
+- TLS через OS root store — нужен root для установки CA в
+  `/etc/pki/ca-trust`; проверен только отказ самоподписанного TLS.
+- `ElementShader`/`NativeSurface`/`Effect` (office-engine) на MVK не
+  воспроизводились; подтверждены CPU-only запуск, отсутствие GPU-библиотек,
+  SlugText CPU-фоллбэк и текст в live-снимках.
+- Запуск тапом по иконке Home не автоматизирован (нет `audb-agent`/
+  скриншотов); после закрытия второго окна экран задач/Home визуально не
+  проверялся (только `topmost=0` и отсутствие доставки touch).
+- Внешняя вставка из другого приложения в OpenCode (Notes) на MVK не
+  проверялась; in-app copy/paste проверен.
+- APM после `package uninstall` оставил пустой root-owned каталог
+  `/usr/libexec/ru.lifeteo.opencode` (symlink `ssh` и остальное удалены);
+  удалить его без root нельзя.
+
+### Очистка
+
+Приложение остановлено, `audb package uninstall ru.lifeteo.opencode` →
+`uninstalled: true`; удалены `~/.local/share/ru.lifeteo/opencode`,
+`~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`,
+созданный при прямом запуске `~/.ssh/known_hosts`, три тестовых ZIP в
+`~/Downloads`, `/tmp/mvk_inspect.py`, `/tmp/mvk_touch.py`, сокет/логи и
+снимки на устройстве; `privateTopmostWindowProcessId` → `(0,)` (Home).
+На хосте остановлены `opencode-cli` и `socat`, удалены временный
+`mvk-check`-каталог, подписанная копия RPM и локальные временные файлы;
+исходные RPM в `packaging/aurora/.rpmbuild/RPMS/` не менялись. Коммит
+не выполнялся.
+
 ## 6. Ограничения и блокеры
 
 - **MCP `aurora-docs`:** в начале сессии работал, затем отвечал
@@ -2353,8 +2558,9 @@ aarch64). MVK-T2101/5.1.6/armv7hl на устройстве не проверя�
   IMA appraisal, поэтому код `sidecar/cli/` на Авроре запускает подписанный
   bundled CLI из `/opt/app/.../libexec/` напрямую (staged-копия не
   создаётся); суммарный RSS desktop+CLI на T1 ~0,4–0,6 ГБ (§5h). На MVK
-  5.1.6/armv7hl и в других песочницах не проверялось; эмулятор после правки
-  `sidecar/cli/` перепроверен
+  5.1.6/armv7hl CLI нет; проверено отсутствие `service.json`/`opencode-cli`
+  и работа desktop с внешним сервером (§5u); в других песочницах не
+  проверялось; эмулятор после правки `sidecar/cli/` перепроверен
   (§5i).
 - **Внешний сервер:** pairing-ссылка, адрес+пароль, health-индикаторы,
   мультисервер/переключение проектов, отключение/включение локального
@@ -2376,22 +2582,35 @@ aarch64). MVK-T2101/5.1.6/armv7hl на устройстве не проверя�
   новой сессии на внешнем сервере
   (нужен провайдер) и публичный DNS/интернет не проверялись; сквозной
   OpenTunnel/сканирование QR другим устройством не проверялись; на
-  MVK/armv7hl и других песочницах не проверялось.
-- Геометрия/масштаб окна (F4) проверены на эмуляторе x86_64 (§5a) и
-  TrustPhone T1/aarch64 (§5h): окно 720×1600, UI 2×, portrait + скрытый
-  статусбар; copy/paste в UI и внешняя вставка подтверждены (§5f, §5h);
-  второе окно открывается полноэкранным в том же процессе (§5f, §5h);
-  остаются MVK-T2101 (5.1.6/armv7hl) и другие песочницы; на T1 один раз
-  наблюдался чёрный экран после закрытия/тапа по карточке окна (§5h).
-- F5 Maliit IME работает на эмуляторе x86_64 (§5c) и на TrustPhone
-  T1/aarch64 (§5h): показ/скрытие по фокусу, commitString, Backspace; остаются
-  MVK-T2101/5.1.6 и другие песочницы, preedit/замена диапазонов,
-  `imInitiatedHide`/`activationLostEvent` на устройстве. Невидимый текст
-  prompt-поля исправлен в §5d; `reveal` `Export logs` на эмуляторе доходит до
-  RuntimeManager через `OpenURI` (§5e), а на T1 2026-12-21 открывает
-  `~/Downloads` в файловом менеджере через `openDirectory` (§5q; ранее была
-  ошибка `inode/directory`, §5h); перенос кнопок no-server проверен
-  host-снимком 360×800 и в live-диалоге эмулятора 2026-12-20.
+  MVK/armv7hl (§5u) проверены pairing-ссылка, адрес+пароль, health,
+  удаление сервера и отказ самоподписанного TLS; не проверялись pairing
+  QR-плагин (на armv7hl нет `opencode` CLI — ошибка `opencode: No such
+  file or directory`), TLS через OS root store (нужен root) и создание
+  сессии у провайдера; в других песочницах не проверялось.
+- Геометрия/масштаб окна (F4) проверены на эмуляторе x86_64 (§5a),
+  TrustPhone T1/aarch64 (§5h) и MVK-T2101/armv7hl (§5u): на MVK окно
+  1200×2000 (viewport 600×1000 pt, UI 2×, `wl_shell` +
+  `qt_surface_extension`, `STATUSBAR_VISIBLE=false`, safe area 0 без
+  `cutout_area`), второе окно полноэкранное в том же процессе (закрытие
+  возвращает `topmost=0`), in-app copy/paste и About проверены; copy/paste
+  в UI и внешняя вставка подтверждены (§5f, §5h); на T1 один раз
+  наблюдался чёрный экран после закрытия/тапа по карточке окна (§5h);
+  остаются другие песочницы.
+- F5 Maliit IME работает на эмуляторе x86_64 (§5c), TrustPhone
+  T1/aarch64 (§5h) и MVK-T2101/5.1.6 (§5u): показ/скрытие по фокусу,
+  commitString, Backspace, `keyboard_inset` (на 5.1.6 Maliit шлёт оконный
+  прямоугольник с `y=1480`, `height=520` → inset 260 pt; диалог «Add server»,
+  его футер, поиск Settings и secure-поле F9 проверены, свайп вниз скрывает
+  клавиатуру, тап по полю возвращает); остаются другие песочницы,
+  preedit/замена диапазонов, `imInitiatedHide`/`activationLostEvent` на
+  устройстве. Невидимый текст prompt-поля исправлен в §5d; `reveal`
+  `Export logs` на эмуляторе доходит до RuntimeManager через `OpenURI`
+  (§5e), на T1 2026-12-21 открывает `~/Downloads` в файловом менеджере через
+  `openDirectory` (§5q; ранее была ошибка `inode/directory`, §5h), а на
+  MVK 5.1.6 ZIP создаётся, но `reveal_path` даёт
+  `ru.omp.RuntimeManager.Error.HandlerNotFound` (§5u); перенос кнопок
+  no-server проверен host-снимком 360×800 и в live-диалоге эмулятора
+  2026-12-20.
 - Реальные триггеры: `ElementShader` проверен плагином, `SlugText`
   воспроизведён и закрыт CPU-only фоллбэком (2026-12-20, §5e);
   `NativeSurface` воспроизведён в переходном `render_tier=None`
@@ -2411,9 +2630,10 @@ aarch64). MVK-T2101/5.1.6/armv7hl на устройстве не проверя�
   валидирован; ELF32/ARM/hard-float/GLIBC 2.35/`main`/без `libatomic`).
   После F8 сборка armv7hl была снова разблокирована 2026-12-21 (§5t:
   `OwnedBuffer` `1902e4a27c`, RPM `2.6.6-8.armv7hl` собран/подписан/
-  провалидирован). **MVK-T2101** (5.1.6/armv7hl) не проверялся — устройство
-  было недоступно по сети; TrustPhone T1 (5.2.2/aarch64) проверен на уровне
-  Device (§5h, §5t).
+  провалидирован). **MVK-T2101** (5.1.6/armv7hl) проверен 2026-12-22
+  (§5u): RPM Release 8 подписан developer-сертификатом и установлен,
+  Device-проверки F4/F5/F9/SSH/внешнего сервера пройдены; TrustPhone T1
+  (5.2.2/aarch64) проверен на уровне Device (§5h, §5t).
 - Форк Rune F5 (Maliit) закоммичен `baca8d1e` и запушен в ветку `aurora`
   (docs-коммит `868ca7c5`); правки 2026-12-20 (OpenURI-интенты `8059394c`,
   CPU-only Slug-фоллбэк `c9cb91c9`, фикс `wl_shell configure` `77f537d6`,

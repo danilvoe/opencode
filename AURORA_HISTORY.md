@@ -3317,3 +3317,147 @@ aarch64). MVK-T2101/5.1.6/armv7hl не проверялся.**
 `packaging/aurora/.rpmbuild/RPMS/`; приложение на T1 и эмуляторе
 остановлено, эмулятор остановлен, устройство возвращено на Home; на T1
 оставлен установленным `2.6.6-8` с выданными разрешениями.
+
+## 2026-12-22 — MVK-T2101 (Aurora 5.1.6.110, armv7hl): Device-проверка Release 8
+
+**Уровень проверки: Device** (MVK-T2101, Aurora 5.1.6.110, userspace
+`armv7hl`, ядро `aarch64`, экран 1200×2000, `theme_pixel_ratio=1`,
+`audb --device mvk` по SSH: `audb-agent`/root SSH нет). Код/RPM не
+пересобирались; существующий `ru.lifeteo.opencode-2.6.6-8.armv7hl.rpm`
+(бинарник sha256 `3cf00e2e…`) переподписан developer-сертификатом
+`lifteo.ru` (Key ID `680aef80…`; `test regular` `1d8521d0…` на 5.1.6
+отозван) и прошёл `rpm-validator -p regular` — OK (только warning пустого
+rpath). Подпись выполнялась оператором в своём терминале (пароль ключа в
+чат/логи не попадал).
+
+### Результаты на устройстве
+
+- **Установка/запуск/песочница:** `audb package install` →
+  `installed: true, verified: true`; sha256 установленного
+  `/opt/app/ru.lifeteo.opencode/2.6.6-8/bin/ru.lifeteo.opencode` совпал;
+  в пакете нет `opencode-cli` (armv7hl), есть symlink
+  `/usr/libexec/ru.lifeteo.opencode/ssh`. Первый `audb app launch` показал
+  `lipstick-windowprompt` (PermissionPrompt); тап по Accept реальным
+  touch выдал `GetGrantedPermissions 100000 ru.lifeteo.opencode` →
+  `['Internet', 'UserDirs']`, `GetShowPrompt` → `0`; повторные
+  `stop/launch` идут без диалога. Процесс под `firejail --private-bin=
+  ru.lifeteo.opencode` + профили `Internet/UserDirs/Base`; `mountinfo`:
+  пользовательские каталоги и XDG-каталоги `ru.lifeteo/opencode` —
+  `rw,nosuid,nodev,noexec`, `/opt/app/ru.lifeteo.opencode/2.6.6-8` —
+  `rw,nosuid,nodev,noatime`, `~/.ssh` не примонтирован.
+- **F4/геометрия:** Wayland globals `wl_compositor`/`wl_shm`/
+  `qt_surface_extension`/`qt_windowmanager`/`wl_seat`/`wl_output`/
+  `wl_shell`/`qt_touch_extension`, без `xdg_wm_base`; `wl_output`
+  1200×2000@60 scale 1 (`geometry 144×240`); `wl_shell_surface.set_toplevel`,
+  `qt_extended_surface.set_content_orientation_mask(1)`,
+  `update_generic_property("STATUSBAR_VISIBLE","false")`,
+  `onscreen_visibility(5)`; буфер `wl_shm` 1200×2000 stride 4800.
+  `RUNE_AURORA_SAFE_AREA cutout_height=none … safe_area=[0.00, 0.00, 0.00, 0.00]
+  source=none error=cutout_area/height unset` (cutout на 5.1.6 не задан);
+  live-tree viewport `[600×1000]`, scale/text_scale 2.0; `system.json`:
+  displays 1200×2000 scale 1, `windowScale=2.0`, `windowCount=1`,
+  `arch=arm`, renderer CPU, `gpuReady=false`. RSS ≈138–157 МБ, 20–27
+  потоков; в картах только `libwayland-client.so.0.21.0`/`libxkbcommon`,
+  без Vulkan/EGL/GLES; в логах нет `no GPU`/`needs the GPU`/`panic`;
+  строка `text rendering: default draws as WindfoilChromium…` и читаемый
+  текст в live-снимках подтверждают CPU-фоллбэк SlugText. No-server
+  экран (`Retry`/`Add server`/`Disable local server`) отрисован без
+  переполнений. `File → New Window` открыл второе полноэкранное окно в
+  том же процессе (2 окна 600×1000 pt, потоки 21→32, RSS 142→175 МБ,
+  2 `memfd:rune-frame`); `File → Close Window` во втором окне закрыл его
+  (одно окно, потоки 26, RSS 155 МБ), после чего `topmost=0` (системный
+  экран/задачи; визуально не проверялся).
+- **UI/About:** меню File/Edit/Help, `Settings` (Back to app/поиск/секции),
+  `About` — `Version 2.6.6-8` и строка
+  `Unofficial fork for Aurora OS — not an official build from
+  https://opencode.ai/`; тап по версии → `Copied`. Заголовок окна
+  `OpenCode Dev`.
+- **Clipboard (in-app):** в поле Pairing link введено `abc123`,
+  Ctrl+A/Ctrl+C/Backspace/Ctrl+V восстановили `abc123`.
+- **Внешний сервер:** host `opencode-cli 2.6.6 serve --hostname 0.0.0.0
+  --port 4096` (временный пароль; с MVK `/api/info` без пароля →
+  `Unauthorized`). Pairing-ссылка (`POST /api/pair` → `/auth/connect/<code>`)
+  добавила сервер `192.168.2.12:4096` (зелёная точка; экспортный
+  `servers.json` из ZIP `Export logs`: remote/http/healthy, version 2.6.6). Режим «Use password»: URL +
+  24-символьный пароль (24 bullet в `snap`) + имя `HostPW` → сервер
+  добавлен и healthy. Меню сервера (`Edit/Terminal shell/Hide/Remove…`),
+  `Remove…` → подтверждение → `Remove` удалил сервер. При остановке
+  хостового сервера точка красная, после запуска снова зелёная (переходы
+  с задержкой опроса ~15–35 с). Меню `Add server` → `Add SSH server`
+  работает; сеть в песочнице подтверждена установленными TCP-соединениями
+  `192.168.2.45 → 192.168.2.12:4096`.
+- **TLS:** самоподписанный TLS (`socat OPENSSL-LISTEN:4443`) — `curl`
+  на MVK exit 60; в приложении `https://192.168.2.12:4443` + пароль →
+  `Could not connect to server`. TLS через OS root store не проверялся
+  (нужен root для CA в `/etc/pki/ca-trust`).
+- **Pairing QR-плагин:** `Settings → Pairing → Pair device` на armv7hl
+  не показывает QR: `plugin pairing: [pairing] service command failed:
+  get remote: opencode: No such file or directory (os error 2)`, в
+  диалоге `Could not set up remote access.` (`Use an address`/`Try
+  again`) — следствие отсутствия bundled CLI на armv7hl.
+- **Export logs/OpenURI:** `Help → Export Logs…` создал
+  `~/Downloads/opencode-debug-20261222T042100.zip` (8 304 байта, 10
+  файлов; без `server-1/opencode.log`, т. к. локального CLI нет);
+  тост `Logs exported` + путь + `Open containing folder`. Auto-reveal и
+  кнопка тоста вызывают `reveal_path`, но на 5.1.6 —
+  `ru.omp.RuntimeManager.Error.HandlerNotFound` (`ru.omp.filemanager`
+  установлен, но обработчик `openDirectory`/OpenURI не зарегистрирован).
+  В песочнице Export logs также создал ZIP (`…043542.zip`, 8 464 байта).
+- **SSH-плагин:** встроенный `/usr/libexec/ru.lifeteo.opencode/ssh`
+  (`OpenSSH_9.9p2, OpenSSL 3.0.2`) работает на armv7hl. В
+  `Settings → Server → Add SSH server` `defaultuser@127.0.0.1` →
+  Askpass host key `Connect to 127.0.0.1` (ED25519 SHA256
+  `iJVcoGKcZ6xVTFQft1GJIX2Rh+8poJQAxmHDJufrIfs`) → `Trust and connect`
+  → Askpass `defaultuser@127.0.0.1's password:`. Проверено прямо и в
+  firejail-профиле; в песочнице `known_hosts` вне `~/.ssh` не изменился
+  (sha256 до/после равны), после Cancel ssh-процесс завершился, сервер не
+  сохранён. Полный вход/туннель/ControlMaster не проверялись.
+- **Maliit/keyboard_inset (Release 8) и F9:** поток `rune-maliit-ime`
+  создаётся при фокусе. Реальный touch по полю поднимает Maliit;
+  `window-body` 1000→740 pt (inset 260 pt = 520 px; по
+  `jolla-keyboard.qml` 5.1.6 Maliit шлёт оконный rect с верхом
+  `y=1480` и `height=520` при экране 2000 px (ширина по
+  `inputItems.width`) — обработан); `dialog-server` поднимается
+  `347.5→163.5/217.5 pt`,
+  футер `dialog-server-footer` остаётся видимым (`y≤576.5 < 740`) — на
+  MVK проблема «футер под клавиатурой» не воспроизводится. Реальные
+  клавиши Maliit: `q` (65,1636) вставила `q` в `Server address` и bullet
+  в secure `Password`; `Backspace` (1105,1844) удалил (`abc123`→`''`,
+  bullet→placeholder). Свайп вниз по клавиатуре (600,1600→600,1950)
+  скрывает её (`window-body` 740→1000, фокус/текст сохранены), повторный
+  тап по полю снова показывает (740). То же в поиске Settings (`q`,
+  `Backspace`) и в firejail-песочнице. Secure-поле F9: `q` → 1 bullet,
+  Backspace → placeholder; inspect-type 24-символьного пароля → 24
+  bullets, сервер добавился. Курсорный прямоугольник secure-поля не
+  публикуется (ограничение §5i).
+
+### Ограничения/не проверено
+
+- Полный SSH-вход/туннель/ControlMaster/Askpass-пароль (нет учётных данных).
+- Создание live-сессии у провайдера, публичный DNS/интернет, сквозной
+  OpenTunnel/сканирование QR другим устройством — не проверялись.
+- TLS через OS root store (нужен root), pairing QR на armv7hl не работает
+  без `opencode` CLI.
+- `ElementShader`/`NativeSurface`/`Effect`/office-engine на MVK не
+  воспроизводились (только CPU-only, отсутствие GPU-библиотек и
+  SlugText-фоллбэк в логах/live-снимках).
+- Запуск с иконки Home не автоматизирован (нет `audb-agent`/скриншотов);
+  после закрытия второго окна экран задач визуально не проверялся.
+- Внешняя вставка из другого приложения (Notes) не проверялась.
+- APM после uninstall оставил пустой root-owned каталог
+  `/usr/libexec/ru.lifeteo.opencode` (без root не удалить).
+
+### Очистка
+
+Приложение остановлено, `audb package uninstall ru.lifeteo.opencode`
+(`uninstalled: true`); удалены данные `~/.local/share/ru.lifeteo/opencode`,
+`~/.config/ru.lifeteo/opencode`, `~/.cache/ru.lifeteo/opencode`, созданный
+прямым запуском `~/.ssh/known_hosts`, три тестовых ZIP в `~/Downloads`,
+временные скрипты/сокет/логи/снимки на устройстве; `topmost` → `(0,)`
+(Home). На хосте остановлены `opencode-cli` и `socat`, удалены временный
+`mvk-check` и подписанная копия RPM; исходные RPM в
+`packaging/aurora/.rpmbuild/RPMS/` не менялись. Коммит не выполнялся.
+MCP `aurora-docs` был доступен (`get_doc_versions` включает 5.1.6;
+поиск использовался только для проверки доступности — новые решения по
+документации в этой проверке не принимались, поведение наблюдалось на
+устройстве). Полный отчёт — в `docs/aurora-desktop.md` §5u.
